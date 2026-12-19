@@ -71,6 +71,7 @@ table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-top:1px soli
  #hb{position:absolute;right:8px;bottom:64px;z-index:7;display:none;flex-direction:column;align-items:flex-end;gap:6px;max-width:calc(100% - 16px)}
 #player:fullscreen #hb{display:flex}
 #player:-webkit-full-screen #hb{display:flex}
+#player[data-fs] #hb{display:flex}
 #hb:not(.open) #hbi{display:none}
 #hbi{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 10px;background:#000b;border-radius:12px;padding:8px 10px;max-height:60vh;overflow:auto}
 #hbi .rb{color:#fff}#hbi .rb i{width:44px;height:44px;font-size:20px}#hbi .rb small{font-size:10px}
@@ -243,6 +244,10 @@ async function connect(mode,password){
   refresh();
   clearInterval(stbyTimer);if(isHost)stbyTimer=setInterval(sendStby,4000);
 }
+["fullscreenchange","webkitfullscreenchange"].forEach(ev=>document.addEventListener(ev,()=>{
+  const p=$("#player");if(!p)return;
+  if((document.fullscreenElement||document.webkitFullscreenElement)===p)p.setAttribute("data-fs","");else p.removeAttribute("data-fs");
+}));
 const pOf=id=>room&&(id===room.localParticipant.identity?room.localParticipant:room.remoteParticipants.get(id));
 function attach(t,pub,p){
   const el=t.attach();
