@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Circle Live</title>
+<style>
+:root{--bg:#0e0e10;--p1:#18181b;--p2:#1f1f23;--ln:#2f2f35;--tx:#efeff1;--mu:#adadb8;--pri:#9147ff;--red:#eb0400;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
+button,input,select{font:inherit;color:inherit}
+input,select{background:var(--p2);border:1px solid var(--ln);border-radius:6px;padding:9px 11px;width:100%}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
+.btn{background:var(--p2);border:0;border-radius:6px;padding:8px 14px;cursor:pointer;font-weight:600;white-space:nowrap}
+.btn:hover{background:#2c2c31}.btn.pri{background:var(--pri)}.btn.pri:hover{background:#772ce8}.btn.red{background:var(--red)}.btn.on{background:var(--pri)}
+.mu{color:var(--mu)}.err{color:#ff7b7b;min-height:20px}
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:8px 14px;padding-top:calc(8px + env(safe-area-inset-top));background:var(--p1);border-bottom:1px solid var(--ln)}
+.brand{font-weight:800;font-size:18px;cursor:pointer}.brand span{color:var(--pri)}.sp{flex:1}
+.av{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--pri);font-style:normal;font-weight:700;flex:none}
+.auth{max-width:340px;margin:12vh auto;padding:0 20px;display:grid;gap:10px}.auth h1{margin:0;font-size:32px}.auth h1 span{color:var(--pri)}
+.wrap{max-width:1200px;margin:0 auto;padding:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.card{cursor:pointer}.thumb{aspect-ratio:16/9;border-radius:8px;background:linear-gradient(135deg,#3a1d7a,#12101c);position:relative;display:grid;place-items:center;font-size:34px;font-weight:800;color:#ffffff40}
+.live{position:absolute;left:8px;top:8px;background:var(--red);font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;color:#fff}
+.card:hover .thumb{outline:2px solid var(--pri)}.card h3{margin:8px 0 0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.box{background:var(--p1);border:1px solid var(--ln);border-radius:8px;padding:14px;margin-bottom:16px}
+.watch{display:grid;grid-template-columns:1fr 280px;gap:16px;max-width:1500px;margin:0 auto;padding:12px}
+@media(max-width:860px){.watch{grid-template-columns:1fr;padding:0}.watch aside,.info{padding:0 12px 12px}}
+#player{position:relative;aspect-ratio:16/9;background:#000;overflow:hidden;border-radius:8px}
+#player:fullscreen{border-radius:0;aspect-ratio:auto}
+#stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4px}
+#stage video{max-width:100%;max-height:100%;min-width:0;object-fit:contain}#stage video.cam{flex:0 1 25%}#stage video.screen{flex:1 1 75%}
+#stage:not(:has(.screen)) video.cam{flex:1 1 100%}
+#flow,#chatov{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.fl{position:absolute;left:100%;white-space:nowrap;font-size:clamp(16px,3vw,28px);font-weight:700;text-shadow:0 0 4px #000,0 0 2px #000;animation:fl 8s linear forwards}
+@keyframes fl{to{transform:translateX(calc(-100vw - 100%))}}
+@media(prefers-reduced-motion:reduce){.fl{animation-duration:14s}}
+#chatov{display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:8px 8px 56px;gap:3px}
+#chatov div{background:#000a;padding:2px 8px;border-radius:5px;max-width:min(80%,420px);word-break:break-word;font-size:13px}#chatov b{color:#bf94ff;margin-right:6px}
+.m-flow #chatov,.m-chat #flow,.m-off #flow,.m-off #chatov{display:none}
+.ctl{position:absolute;right:8px;top:8px;display:flex;gap:6px;z-index:5}.ctl select,.ctl button{width:auto;background:#000a;padding:5px 8px;border:0;border-radius:6px;cursor:pointer}
+.cbar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:6px;padding:8px;background:linear-gradient(transparent,#000c);z-index:5}
+.cbar input{background:#000a}
+#gate{position:absolute;inset:0;z-index:8;background:#000d;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center}
+#gate .btn{width:min(280px,100%);padding:12px}
+.info h2{margin:12px 0 2px;font-size:18px}.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+aside h3{font-size:13px;color:var(--mu);margin:14px 0 6px}
+.part{display:flex;align-items:center;gap:8px;padding:5px;border-radius:6px;flex-wrap:wrap}.part span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.part.speaking .av{box-shadow:0 0 0 2px #00e676}.part input[type=range]{padding:0;width:100%;border:0;background:none;accent-color:var(--pri)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#00e676;margin-right:6px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--p2);border:1px solid var(--pri);padding:10px 16px;border-radius:8px;z-index:99}
+table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-top:1px solid var(--ln)}
+.bar{justify-content:center;gap:16px;position:sticky;bottom:0;background:var(--bg);padding:10px 0 calc(10px + env(safe-area-inset-bottom))}
+.rb{background:none;border:0;display:grid;justify-items:center;gap:4px;cursor:pointer;color:var(--mu)}
+.rb i{font-style:normal;font-size:24px;width:56px;height:56px;border-radius:50%;background:var(--p2);display:grid;place-items:center}
+.rb.on i{background:var(--pri)}.rb.red i{background:var(--red)}.rb small{font-size:11px}
+.demo{background:#3a1d7a;text-align:center;padding:6px;font-size:12px}
+.icons{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}.ic{background:var(--p2);border:2px solid transparent;border-radius:8px;font-size:22px;padding:6px 0;cursor:pointer}.ic.on{border-color:var(--pri)}.av{font-size:16px}
+</style></head>
+<body><div id="app"></div>
+<script type="module">
+import {createClient} from "https://esm.sh/@supabase/supabase-js@2";
+import {Room,RoomEvent,Track} from "https://esm.sh/livekit-client@2";
+import {SUPABASE_URL,SUPABASE_ANON_KEY,LIVEKIT_URL} from "./config.js";
+
+
+let pendingPw=/type=(invite|recovery)/.test(location.hash);
+const sb=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const $=s=>document.querySelector(s),app=$("#app");
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let me=null,profiles={},online=[],cur=null,room=null,chC=null,isHost=false,joinMode=null,vols={},chatLog=[],lane=0;
+let cmode=localStorage.getItem("cmode")||"flow";
+const name=id=>profiles[id]?.username||"?",icon=id=>profiles[id]?.icon||"🙂";
+async function loadProfiles(){const {data}=await sb.from("profiles").select("*");(data||[]).forEach(x=>profiles[x.id]=x)}
+function toast(t){const d=document.createElement("div");d.className="toast";d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),4000)}
+
+sb.auth.onAuthStateChange(ev=>{if(ev==="SIGNED_OUT"){me=null;viewAuth()}});
+boot();
+
+async function boot(){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session)return viewAuth();
+  if(pendingPw)return viewPw();
+  const {data:p}=await sb.from("profiles").select("*").eq("id",session.user.id).maybeSingle();
+  if(!p)return viewAuth();
+  me=p;
+  await loadProfiles();
+  startPresence();watchStreams();viewHome();
+}
+const ICONS=["😀","😎","🐱","🐶","🦊","🐼","🐸","🐧","🦄","🌸","🔥","⭐","🎮","🍙","🚀","👻"];
+function viewAuth(msg="",edit=false){
+  let ic=edit?me.icon:ICONS[Math.random()*ICONS.length|0];
+  app.innerHTML=`<div class="auth"><h1>Circle<span>Live</span></h1><p class="mu">${edit?"名前とアイコンを変更":"名前とアイコンを選ぶだけ"}</p>
+  <input id="nm" maxlength="24" placeholder="名前" value="${esc(edit?me.username:localStorage.getItem("nm")||"")}" autocomplete="off">
+  <div class="icons">${ICONS.map(i=>`<button type="button" class="ic" data-i="${i}">${i}</button>`).join("")}</div>
+  <button class="btn pri" id="go">${edit?"保存":"入る"}</button><div class="err" id="err">${esc(msg)}</div></div>`;
+  const mark=()=>app.querySelectorAll(".ic").forEach(b=>b.classList.toggle("on",b.dataset.i===ic));
+  app.querySelectorAll(".ic").forEach(b=>b.onclick=()=>{ic=b.dataset.i;mark()});mark();
+  $("#go").onclick=async()=>{
+    const username=$("#nm").value.trim();if(!username)return $("#err").textContent="名前を入力してください";
+    let {data:{session}}=await sb.auth.getSession();
+    if(!session){const r=await sb.auth.signInAnonymously();if(r.error)return $("#err").textContent="入れません: "+r.error.message;session=r.data.session}
+    const {error}=await sb.from("profiles").upsert({id:session.user.id,username,icon:ic});
+    if(error)return $("#err").textContent="保存できません: "+error.message;
+    localStorage.setItem("nm",username);boot();
+  };
+}
+function viewPw(){
+  app.innerHTML=`<div class="auth"><h1>Circle<span>Live</span></h1><p class="mu">パスワードを設定してください（8文字以上）</p>
+  <input id="pw" type="password" placeholder="新しいパスワード" autocomplete="new-password"><button class="btn pri" id="go">設定して始める</button><div class="err" id="err"></div></div>`;
+  $("#go").onclick=async()=>{const {error}=await sb.auth.updateUser({password:$("#pw").value});if(error)return $("#err").textContent=error.message;pendingPw=false;history.replaceState(null,"",location.pathname);boot()};
+}
+function startPresence(){
+  const ch=sb.channel("online",{config:{presence:{key:me.id}}});
+  ch.on("presence",{event:"sync"},()=>{online=Object.keys(ch.presenceState());renderOnline();if(online.some(id=>!profiles[id]))loadProfiles().then(renderOnline)}).subscribe(s=>s==="SUBSCRIBED"&&ch.track({}));
+}
+function renderOnline(){const el=$("#online");if(el)el.innerHTML=online.map(id=>`<div><i class="dot"></i>${esc(icon(id))} ${esc(name(id))}</div>`).join("")}
+function watchStreams(){
+  sb.channel("streams").on("postgres_changes",{event:"*",schema:"public",table:"streams"},p=>{
+    const s=p.new;
+    if(p.eventType==="INSERT"&&s.host_id!==me.id){const t=`${name(s.host_id)} が配信を開始: ${s.title}`;toast(t);if("Notification"in window&&Notification.permission==="granted")new Notification("Circle Live",{body:t})}
+    if(p.eventType==="UPDATE"&&s.status==="ended"&&cur?.id===s.id&&!isHost){toast("配信が終了しました");viewHome()}
+    if(!cur)loadStreams();
+  }).subscribe();
+}
+function topbar(){return `<div class="top"><div class="brand" id="home">Circle<span>Live</span></div><div class="sp"></div><i class="av" id="me" title="名前とアイコンを変更" style="cursor:pointer">${esc(me.icon)}</i><span class="mu">${esc(me.username)}</span></div>`}
+function bindTop(){$("#home").onclick=viewHome;$("#me").onclick=()=>viewAuth("",true)}
+
+async function leave(){
+  if(chC){sb.removeChannel(chC);chC=null}
+  if(room){room.disconnect();room=null}
+  cur=null;isHost=false;joinMode=null;chatLog=[];
+}
+async function viewHome(){
+  await leave();
+  if("Notification"in window&&Notification.permission==="default")Notification.requestPermission();
+  app.innerHTML=topbar()+`<div class="wrap">
+  ${me.can_stream||me.role==="admin"?`<div class="box"><div class="row"><input id="ttl" maxlength="100" placeholder="タイトル（空欄でもOK）" style="flex:1;min-width:160px"><input id="spw" maxlength="64" placeholder="配信パスワード（4文字以上）" value="${esc(localStorage.getItem("spw")||"")}" style="flex:1;min-width:150px"><button class="btn pri" id="start">配信を始める</button></div></div>`:""}
+  <h2>配信中</h2><div class="grid" id="list"></div><h2>オンライン</h2><div id="online"></div></div>`;
+  bindTop();renderOnline();loadStreams();
+  if($("#start"))$("#start").onclick=async()=>{
+    const title=$("#ttl").value.trim()||`${me.username}の配信`;
+    const pw=$("#spw").value;if(pw.length<4)return toast("パスワードは4文字以上にしてください");
+    const {data,error}=await sb.from("streams").insert({host_id:me.id,title,has_password:true}).select().single();
+    if(error)return toast("開始できません: "+error.message);
+    const r=await sb.functions.invoke("super-worker",{body:{action:"set_password",stream_id:data.id,password:pw}});
+    if(r.error||r.data?.error){await sb.from("streams").update({status:"ended"}).eq("id",data.id);return toast("パスワードを設定できません")}
+    localStorage.setItem("spw",pw);openStream(data.id);
+  };
+}
+async function loadStreams(){
+  const el=$("#list");if(!el)return;
+  const {data}=await sb.from("streams").select("*").eq("status","live").order("started_at",{ascending:false});
+  el.innerHTML=data?.length?data.map(s=>`<div class="card" data-id="${s.id}"><div class="thumb"><span class="live">LIVE</span>${s.has_password?"🔒 ":""}${esc(icon(s.host_id))}</div><h3>${esc(s.title)}</h3><div class="mu">${esc(name(s.host_id))}</div></div>`).join(""):`<p class="mu">いま配信中の人はいません。</p>`;
+  el.querySelectorAll(".card").forEach(c=>c.onclick=()=>openStream(c.dataset.id));
+}
+
+async function openStream(id){
+  await leave();
+  const {data:s}=await sb.from("streams").select("*").eq("id",id).single();
+  if(!s||s.status!=="live"){toast("この配信は終了しています");return viewHome()}
+  cur=s;isHost=s.host_id===me.id;
+  app.innerHTML=topbar()+`<div class="watch"><div>
+   <div id="player" class="m-${cmode}"><div id="stage"></div><div id="audios"></div><div id="flow"></div><div id="chatov"></div>
+    <div class="ctl"><select id="cm" aria-label="コメント表示"><option value="flow">流れる</option><option value="chat">チャット</option><option value="off">非表示</option></select><button id="fs" aria-label="全画面">⛶</button></div>
+    <form class="cbar" id="cf"><input id="ci" maxlength="200" placeholder="コメントを送信" autocomplete="off"><button class="btn pri">送信</button></form>
+    <div id="gate"></div></div>
+   <div class="info"><h2>${esc(s.title)}</h2><div class="mu">${esc(name(s.host_id))} ・ 視聴者 <b id="vc">0</b></div><div class="bar" id="bar"></div></div></div>
+   <aside><h3>音声参加者</h3><div id="parts"></div><h3>オンライン</h3><div id="online"></div></aside></div>`;
+  bindTop();renderOnline();
+  $("#cm").value=cmode;
+  $("#cm").onchange=e=>{cmode=e.target.value;localStorage.setItem("cmode",cmode);$("#player").className="m-"+cmode;$("#flow").innerHTML=""};
+  $("#fs").onclick=()=>document.fullscreenElement?document.exitFullscreen():$("#player").requestFullscreen?.()||$("#player").webkitRequestFullscreen?.();
+  $("#cf").onsubmit=async e=>{e.preventDefault();const body=$("#ci").value.trim();if(!body)return;$("#ci").value="";
+    const {error}=await sb.from("comments").insert({stream_id:cur.id,body});if(error)toast("送信できません")};
+  connect(isHost?"host":"both");
+}
+function askPw(mode,bad){
+  const g=$("#gate");g.style.display="flex";
+  g.innerHTML=`<h3>🔒 パスワードが必要です</h3><input id="gp" type="password" placeholder="配信パスワード" style="max-width:280px" autocomplete="off"><div class="err">${bad?"パスワードが違います":""}</div><button class="btn pri" id="gb">入る</button><p class="mu">この端末では次回から入力不要です</p>`;
+  const go=()=>connect(mode,$("#gp").value);$("#gb").onclick=go;$("#gp").onkeydown=e=>e.key==="Enter"&&go();
+}
+async function startComments(){
+  if(chC){sb.removeChannel(chC);chC=null}
+  const {data}=await sb.from("comments").select("*").eq("stream_id",cur.id).order("id",{ascending:false}).limit(8);
+  chatLog=(data||[]).reverse();renderChat();
+  chC=sb.channel("c:"+cur.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"comments",filter:"stream_id=eq."+cur.id},async p=>{
+    if(!profiles[p.new.user_id])await loadProfiles();
+    chatLog.push(p.new);chatLog=chatLog.slice(-8);renderChat();flowC(p.new);
+  }).subscribe();
+}
+function renderChat(){const el=$("#chatov");if(el)el.innerHTML=chatLog.map(c=>`<div><b>${esc(icon(c.user_id))} ${esc(name(c.user_id))}</b>${esc(c.body)}</div>`).join("")}
+function flowC(c){
+  if(cmode!=="flow"||document.hidden)return;
+  const el=document.createElement("span");el.className="fl";el.textContent=c.body;
+  el.style.top=(3+(lane++%8)*10)+"%";el.style.animationDuration=(7+Math.min(c.body.length,40)/10)+"s";
+  $("#flow").append(el);el.onanimationend=()=>el.remove();
+}
+
+async function connect(mode,password){
+  joinMode=mode;
+  const {data,error}=await sb.functions.invoke("super-worker",{body:{stream_id:cur.id,mode,password}});
+  if(data?.need_password||data?.error==="wrong_password")return askPw(mode,data.error==="wrong_password");
+  if(error||!data?.token){toast("接続できません");return viewHome()}
+  $("#gate").style.display="none";startComments();
+  const r=room=new Room({adaptiveStream:true,dynacast:true});
+  const refresh=()=>{updParts();updBar()};
+  r.on(RoomEvent.TrackSubscribed,(t,pub,p)=>{attach(t,pub);if(t.kind==="audio")p.setVolume(vols[p.identity]??1);refresh()})
+   .on(RoomEvent.TrackUnsubscribed,t=>{t.detach().forEach(e=>e.remove());refresh()})
+   .on(RoomEvent.LocalTrackPublished,(pub)=>{if(pub.track.kind==="video")attach(pub.track,pub);refresh()})
+   .on(RoomEvent.LocalTrackUnpublished,pub=>{pub.track?.detach().forEach(e=>e.remove());refresh()})
+   .on(RoomEvent.ParticipantConnected,async p=>{if(!profiles[p.identity])await loadProfiles();refresh()}).on(RoomEvent.ParticipantDisconnected,refresh)
+   .on(RoomEvent.TrackMuted,refresh).on(RoomEvent.TrackUnmuted,refresh)
+   .on(RoomEvent.ActiveSpeakersChanged,()=>document.querySelectorAll(".part").forEach(d=>{const p=pOf(d.dataset.id);d.classList.toggle("speaking",!!p?.isSpeaking)}))
+   .on(RoomEvent.Disconnected,()=>{if(room===r&&cur)toast("接続が切れました")});
+  try{await r.connect(LIVEKIT_URL,data.token);await r.startAudio()}catch(e){toast("接続に失敗しました");return viewHome()}
+  if(isHost){try{await r.localParticipant.setMicrophoneEnabled(true);await r.localParticipant.setCameraEnabled(true)}catch(e){toast("カメラ/マイクの許可が必要です")}}
+  refresh();
+}
+const pOf=id=>room&&(id===room.localParticipant.identity?room.localParticipant:room.remoteParticipants.get(id));
+function attach(t,pub){
+  const el=t.attach();
+  if(t.kind==="video"){el.className=pub.source===Track.Source.ScreenShare?"screen":"cam";el.playsInline=true;$("#stage").append(el)}
+  else $("#audios").append(el);
+}
+function updParts(){
+  if(!room||!$("#parts"))return;
+  const all=[room.localParticipant,...room.remoteParticipants.values()];
+  $("#vc").textContent=room.remoteParticipants.size;
+  const el=$("#parts");el.innerHTML="";
+  all.filter(p=>p.getTrackPublication(Track.Source.Microphone)).forEach(p=>{
+    const d=document.createElement("div");d.className="part";d.dataset.id=p.identity;
+    const n=name(p.identity);
+    d.innerHTML=`<i class="av">${esc(icon(p.identity))}</i><span>${esc(n)}${p.identity===cur.host_id?" 👑":""}</span><em>${p.isMicrophoneEnabled?"🎙":"🔇"}</em>`;
+    if(p!==room.localParticipant){const s=document.createElement("input");s.type="range";s.min=0;s.max=1;s.step=.05;s.value=vols[p.identity]??1;s.setAttribute("aria-label",n+"の音量");s.oninput=()=>{vols[p.identity]=+s.value;p.setVolume(+s.value)};d.append(s)}
+    el.append(d);
+  });
+  if(!el.children.length)el.innerHTML='<div class="mu">まだいません</div>';
+}
+function updBar(){
+  const bar=$("#bar");if(!bar||!room)return;const lp=room.localParticipant;
+  const b=(id,ic,l,on,c="")=>`<button class="rb ${on?"on":""} ${c}" id="${id}"><i>${ic}</i><small>${l}</small></button>`;
+  const I={flow:"💬",chat:"📝",off:"🚫"},L={flow:"流れる",chat:"チャット",off:"コメなし"};
+  bar.innerHTML=(isHost?b("tc","📷","カメラ",lp.isCameraEnabled)+b("ts","🖥","画面",lp.isScreenShareEnabled):"")
+    +b("tm",lp.isMicrophoneEnabled?"🎙":"🔇",lp.isMicrophoneEnabled?"話し中":"ミュート",lp.isMicrophoneEnabled)
+    +b("tk",I[cmode],L[cmode],cmode!=="off")+b("te","📞",isHost?"終了":"退出",false,"red");
+  const t=(id,fn,on)=>$(id)&&($(id).onclick=async()=>{try{await fn(!on)}catch(e){toast("使えません: "+e.message)}updBar();updParts()});
+  t("#tc",v=>lp.setCameraEnabled(v),lp.isCameraEnabled);t("#tm",v=>lp.setMicrophoneEnabled(v),lp.isMicrophoneEnabled);
+  t("#ts",v=>lp.setScreenShareEnabled(v,v?{audio:true}:undefined),lp.isScreenShareEnabled);
+  $("#tk").onclick=()=>{cmode={flow:"chat",chat:"off",off:"flow"}[cmode];localStorage.setItem("cmode",cmode);$("#player").className="m-"+cmode;$("#cm").value=cmode;$("#flow").innerHTML="";updBar()};
+  $("#te").onclick=async()=>{if(isHost){if(!confirm("配信を終了しますか？"))return;
+    await sb.from("streams").update({status:"ended",ended_at:new Date().toISOString()}).eq("id",cur.id)}viewHome()};
+}
+
+async function viewAdmin(){
+  await leave();
+  app.innerHTML=topbar()+`<div class="wrap"><div class="box"><h3>ユーザーを招待</h3><div class="row"><input id="ie" type="email" placeholder="メールアドレス" style="flex:2;min-width:180px"><input id="iu" placeholder="表示名" style="flex:1;min-width:120px" maxlength="24"><button class="btn pri" id="inv">招待メールを送る</button></div></div>
+  <div class="box"><h3>メンバー</h3><table id="users"></table></div></div>`;
+  bindTop();
+  const call=async b=>{const {data,error}=await sb.functions.invoke("admin-invite",{body:b});const m=error?(await error.context?.json?.().catch(()=>null))?.error||error.message:data?.error;if(m)toast(m);return !m};
+  $("#inv").onclick=async()=>{if(await call({action:"invite",email:$("#ie").value.trim(),username:$("#iu").value.trim(),redirectTo:location.origin+location.pathname}))toast("招待を送信しました")};
+  const {data}=await sb.from("profiles").select("*").order("created_at");
+  $("#users").innerHTML=data.map(u=>`<tr data-id="${u.id}"><td>${esc(u.username)}</td><td><select class="r"><option value="member">メンバー</option><option value="admin">管理者</option></select></td>
+   <td><label><input type="checkbox" class="s" style="width:auto"> 配信可</label></td><td><button class="btn red del">削除</button></td></tr>`).join("");
+  $("#users").querySelectorAll("tr").forEach((tr,i)=>{const u=data[i];tr.querySelector(".r").value=u.role;tr.querySelector(".s").checked=u.can_stream;
+    const upd=async()=>{if(await call({action:"update",user_id:u.id,role:tr.querySelector(".r").value,can_stream:tr.querySelector(".s").checked}))toast("更新しました");else viewAdmin()};
+    tr.querySelector(".r").onchange=upd;tr.querySelector(".s").onchange=upd;
+    tr.querySelector(".del").onclick=async()=>{if(confirm(u.username+" を削除しますか？")&&await call({action:"delete",user_id:u.id}))viewAdmin()}});
+}
+</script></body></html>
