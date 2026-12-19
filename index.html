@@ -27,7 +27,7 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--pri);outli
 #player{position:relative;aspect-ratio:16/9;background:#000;overflow:hidden;border-radius:8px}
 #player:fullscreen{border-radius:0;aspect-ratio:auto}
 #stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4px}
-#stage video{max-width:100%;max-height:100%;min-width:0;object-fit:contain}#stage video.cam{flex:0 1 25%}#stage video.screen{flex:1 1 75%}
+#stage video{max-width:100%;max-height:100%;min-width:0;object-fit:contain}#stage video{transform:none!important}#stage video.cam{flex:0 1 25%}#stage video.screen{flex:1 1 75%}
 #stage:not(:has(.screen)) video.cam{flex:1 1 100%}
 #flow,#chatov{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .fl{position:absolute;left:100%;white-space:nowrap;font-size:clamp(16px,3vw,28px);font-weight:700;text-shadow:0 0 4px #000,0 0 2px #000;animation:fl 8s linear forwards}
@@ -239,12 +239,13 @@ function updBar(){
   const bar=$("#bar");if(!bar||!room)return;const lp=room.localParticipant;
   const b=(id,ic,l,on,c="")=>`<button class="rb ${on?"on":""} ${c}" id="${id}"><i>${ic}</i><small>${l}</small></button>`;
   const I={flow:"💬",chat:"📝",off:"🚫"},L={flow:"流れる",chat:"チャット",off:"コメなし"};
-  bar.innerHTML=(isHost?b("tc","📷","カメラ",lp.isCameraEnabled)+b("ts","🖥","画面",lp.isScreenShareEnabled):"")
+  bar.innerHTML=(isHost?b("tc","📷","カメラ",lp.isCameraEnabled)+b("ts","🖥","画面",lp.isScreenShareEnabled)+b("tf","🔄","切替",false):"")
     +b("tm",lp.isMicrophoneEnabled?"🎙":"🔇",lp.isMicrophoneEnabled?"話し中":"ミュート",lp.isMicrophoneEnabled)
     +b("tk",I[cmode],L[cmode],cmode!=="off")+b("te","📞",isHost?"終了":"退出",false,"red");
   const t=(id,fn,on)=>$(id)&&($(id).onclick=async()=>{try{await fn(!on)}catch(e){toast("使えません: "+e.message)}updBar();updParts()});
   t("#tc",v=>lp.setCameraEnabled(v),lp.isCameraEnabled);t("#tm",v=>lp.setMicrophoneEnabled(v),lp.isMicrophoneEnabled);
   t("#ts",v=>lp.setScreenShareEnabled(v,v?{audio:true}:undefined),lp.isScreenShareEnabled);
+  if($("#tf"))$("#tf").onclick=async()=>{try{const tr=lp.getTrackPublication(Track.Source.Camera)?.videoTrack;if(!tr)return toast("先にカメラをオンにしてください");const f=tr.mediaStreamTrack.getSettings().facingMode;await tr.restartTrack({facingMode:f==="environment"?"user":"environment"})}catch(e){toast("切替できません: "+e.message)}updBar()};
   $("#tk").onclick=()=>{cmode={flow:"chat",chat:"off",off:"flow"}[cmode];localStorage.setItem("cmode",cmode);$("#player").className="m-"+cmode;$("#cm").value=cmode;$("#flow").innerHTML="";updBar()};
   $("#te").onclick=async()=>{if(isHost){if(!confirm("配信を終了しますか？"))return;
     await sb.from("streams").update({status:"ended",ended_at:new Date().toISOString()}).eq("id",cur.id)}viewHome()};
