@@ -142,7 +142,7 @@ async function viewHome(){
     const {data,error}=await sb.from("streams").insert({host_id:me.id,title,has_password:true}).select().single();
     if(error)return toast("開始できません: "+error.message);
     const r=await sb.functions.invoke("super-worker",{body:{action:"set_password",stream_id:data.id,password:pw}});
-    if(r.error||r.data?.error){await sb.from("streams").update({status:"ended"}).eq("id",data.id);return toast("パスワードを設定できません")}
+    if(r.error||r.data?.error){await sb.from("streams").update({status:"ended"}).eq("id",data.id);let d=r.data?.error||"";if(r.error){d=r.error.message;try{const j=await r.error.context.json();d=j.error||d}catch(e){}}return toast("パスワードを設定できません: "+d)}
     localStorage.setItem("spw",pw);openStream(data.id);
   };
 }
