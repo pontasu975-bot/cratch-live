@@ -470,7 +470,7 @@ async function lockOrient(){
   }catch(e){toast("端末の向きは自動で変えられませんでした（全画面でのみ対応・iPhoneは非対応）。手で回してください",6000)}
 }
 ["fullscreenchange","webkitfullscreenchange"].forEach(ev=>document.addEventListener(ev,()=>{if(!document.fullscreenElement&&!document.webkitFullscreenElement)try{screen.orientation?.unlock?.()}catch(e){}}));
-const rawTrack=tr=>tr._mediaStreamTrack||tr.mediaStreamTrack;tr._mediaStreamTrack||tr.mediaStreamTrack;
+const rawTrack=tr=>tr._mediaStreamTrack||tr.mediaStreamTrack;
 /* 配信者のカメラに縦横変換を常時かける（縦横が合っていればそのまま通す） */
 async function fitCamera(tr){
   if(!tr||fitBusy)return;
