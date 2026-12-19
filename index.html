@@ -68,6 +68,13 @@ table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-top:1px soli
 @media(prefers-reduced-motion:reduce){#stby,#stby .sd i{animation:none}}
 #hp h3{margin:0 0 8px;font-size:14px}#hp .row{margin-bottom:8px}#hp hr{border:0;border-top:1px solid var(--ln);margin:12px 0}
 #hp input[type=range]{padding:0;border:0;background:none;accent-color:var(--pri)}#hp input[type=file]{padding:6px}
+ #hb{position:absolute;right:8px;bottom:64px;z-index:7;display:none;flex-direction:column;align-items:flex-end;gap:6px;max-width:calc(100% - 16px)}
+#player:fullscreen #hb{display:flex}
+#player:-webkit-full-screen #hb{display:flex}
+#hb:not(.open) #hbi{display:none}
+#hbi{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 10px;background:#000b;border-radius:12px;padding:8px 10px;max-height:60vh;overflow:auto}
+#hbi .rb{color:#fff}#hbi .rb i{width:44px;height:44px;font-size:20px}#hbi .rb small{font-size:10px}
+#hbt{width:40px;height:40px;border-radius:50%;border:0;background:#000b;color:#fff;font-size:18px;cursor:pointer}
 .icons{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}.ic{background:var(--p2);border:2px solid transparent;border-radius:8px;font-size:22px;padding:6px 0;cursor:pointer}.ic.on{border-color:var(--pri)}.av{font-size:16px}
 </style></head>
 <body><div id="app"></div>
@@ -180,7 +187,7 @@ async function openStream(id){
    <div id="player" class="m-${cmode}"><div id="stage"></div><div id="stby"><div class="si"></div><div class="st"></div><div class="sd"><i>●</i><i>●</i><i>●</i></div><div class="sn mu"></div></div><div id="audios"></div><div id="flow"></div><div id="chatov"></div><div id="spk"></div>
     <div class="ctl"><select id="cm" aria-label="コメント表示"><option value="flow">流れる</option><option value="chat">チャット</option><option value="off">非表示</option></select><button id="fs" aria-label="全画面">⛶</button></div>
     <form class="cbar" id="cf"><input id="ci" maxlength="200" placeholder="コメントを送信" autocomplete="off"><button class="btn pri">送信</button></form>
-    <div id="gate"></div></div>
+    ${isHost?`<div id="hb"><div id="hbi"></div><button id="hbt" aria-label="操作パネルの開閉">△</button></div>`:""}<div id="gate"></div></div>
    <div class="info"><h2>${esc(s.title)}</h2><div class="mu">${esc(name(s.host_id))} ・ 視聴者 <b id="vc">0</b></div>${isHost?hostPanel():""}<div class="bar" id="bar"></div></div></div>
    <aside><h3>音声参加者</h3><div id="parts"></div><h3>オンライン</h3><div id="online"></div></aside></div>`;
   bindTop();renderOnline();
@@ -262,15 +269,17 @@ function updParts(){
     el.append(d);
   });
   if(!el.children.length)el.innerHTML='<div class="mu">まだいません</div>';
-  updSpeaking();
+  updSpeaking();applyMirror();
 }
 function updBar(){
   const bar=$("#bar");if(!bar||!room)return;const lp=room.localParticipant;
   const b=(id,ic,l,on,c="")=>`<button class="rb ${on?"on":""} ${c}" id="${id}"><i>${ic}</i><small>${l}</small></button>`;
   const I={flow:"💬",chat:"📝",off:"🚫"},L={flow:"流れる",chat:"チャット",off:"コメなし"};
-  bar.innerHTML=(isHost?b("tc","📷","カメラ",lp.isCameraEnabled):"")+(isHost||lp.permissions?.canPublish?b("ts","🖥","画面",lp.isScreenShareEnabled):"")+(isHost?b("tf","🔄","切替",false)+b("tr","↔","反転",mir)+b("tw","⏳","待機",stby.on)+b("tb","🎵","BGM",bgm.playing):"")
+  const hh=(isHost?b("tc","📷","カメラ",lp.isCameraEnabled):"")+(isHost||lp.permissions?.canPublish?b("ts","🖥","画面",lp.isScreenShareEnabled):"")+(isHost?b("tf","🔄","切替",false)+b("tr","↔","反転",mir)+b("tw","⏳","待機",stby.on)+b("tb","🎵","BGM",bgm.playing):"")
     +b("tm",lp.isMicrophoneEnabled?"🎙":(isHost?"🔇":"🎤"),lp.isMicrophoneEnabled?"話し中":(isHost?"ミュート":"音声参加"),lp.isMicrophoneEnabled)
     +b("tk",I[cmode],L[cmode],cmode!=="off")+b("te","📞",isHost?"終了":"退出",false,"red");
+  bar.innerHTML=hh;
+  const hi=$("#hbi");if(hi){hi.innerHTML=hh.replace(/ id="(t[a-z])"/g,' data-h="$1"');hi.querySelectorAll("[data-h]").forEach(x=>x.onclick=()=>$("#"+x.dataset.h)?.click())}
   const t=(id,fn,on)=>$(id)&&($(id).onclick=async()=>{try{await fn(!on)}catch(e){toast("使えません: "+e.message)}updBar();updParts()});
   t("#tc",v=>lp.setCameraEnabled(v),lp.isCameraEnabled);t("#tm",v=>lp.setMicrophoneEnabled(v),lp.isMicrophoneEnabled);
   t("#ts",async v=>{
@@ -285,7 +294,7 @@ function updBar(){
   if($("#tf"))$("#tf").onclick=async()=>{try{const tr=lp.getTrackPublication(Track.Source.Camera)?.videoTrack;if(!tr)return toast("先にカメラをオンにしてください");const f=tr.mediaStreamTrack.getSettings().facingMode;await tr.restartTrack({facingMode:f==="environment"?"user":"environment"});mirSync()}catch(e){toast("切替できません: "+e.message)}updBar()};
   if($("#tr"))$("#tr").onclick=()=>{mir=!mir;localStorage.setItem("mir",mir?"1":"0");mirSync();updBar()};
   if($("#tw"))$("#tw").onclick=()=>{stby.on=!stby.on;applyStby();sendStby();updBar()};
-  if($("#tb"))$("#tb").onclick=()=>{const h=$("#hp");if(h)h.style.display=h.style.display==="none"?"block":"none"};
+  if($("#tb"))$("#tb").onclick=()=>{const h=$("#hp");if(!h)return;const fs=!!document.fullscreenElement;if(fs)document.exitFullscreen?.();h.style.display=(fs||h.style.display==="none")?"block":"none"};
   $("#tk").onclick=()=>{cmode={flow:"chat",chat:"off",off:"flow"}[cmode];localStorage.setItem("cmode",cmode);$("#player").className="m-"+cmode;$("#cm").value=cmode;$("#flow").innerHTML="";updBar()};
   $("#te").onclick=async()=>{if(isHost){if(!confirm("配信を終了しますか？"))return;
     await sb.from("streams").update({status:"ended",ended_at:new Date().toISOString()}).eq("id",cur.id)}viewHome()};
@@ -296,7 +305,7 @@ function effMirror(){
   const f=room?.localParticipant.getTrackPublication(Track.Source.Camera)?.videoTrack?.mediaStreamTrack?.getSettings().facingMode;
   return mir&&f!=="environment";
 }
-function applyMirror(){document.querySelectorAll("#stage video.cam").forEach(v=>v.classList.toggle("mir",mirOn&&!!cur&&v.dataset.id===cur.host_id))}
+function applyMirror(){document.querySelectorAll("#stage video.cam").forEach(v=>{const on=mirOn&&!!cur&&v.dataset.id===cur.host_id;v.classList.toggle("mir",on);v.style.setProperty("transform",on?"scaleX(-1)":"none","important")})}
 function mirSync(){if(isHost)mirOn=effMirror();applyMirror();sendStby()}
 /* ===== 待機画面 ===== */
 function applyStby(){
@@ -400,6 +409,7 @@ function bsFill(){
   sel.value=bcfg.sel;if(sel.value!==bcfg.sel){sel.value=BGS[0].id;bcfg.sel=sel.value}
 }
 function bindHost(){
+  $("#hbt").onclick=()=>{const o=$("#hb").classList.toggle("open");$("#hbt").textContent=o?"▽":"△"};
   bsFill();bgmUi();
   const play=async()=>{try{await bgmStart(bcfg.sel)}catch(e){await bgmStop();toast("BGMを配信できません: "+(e.message||e))}};
   $("#bp").onclick=()=>bgm.playing?bgmStop():play();
