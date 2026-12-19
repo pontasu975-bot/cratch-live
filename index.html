@@ -376,7 +376,7 @@ function floatStamp(e){
 }
 function sendStamp(e){
   const n=performance.now();if(n-lastStamp<50||!room||room.state!=="connected")return;lastStamp=n;
-  room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({e})),{reliable:false,topic:"stamp"}).catch(()=>{});
+  room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({e})),{reliable:false,topic:"stamp"}).catch(e=>{if(!window.__stE||Date.now()-window.__stE>5000){window.__stE=Date.now();toast("スタンプを送れません: "+(e&&e.message||e))}});
 }
 /* ===== 2画面コラボ（視聴者の申請→配信者が承認） ===== */
 function colSend(id,o){if(!room||room.state!=="connected"||!id)return;room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(o)),{reliable:true,topic:"collab",destinationIdentities:[id]}).catch(()=>{})}
