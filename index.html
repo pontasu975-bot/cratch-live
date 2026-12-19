@@ -27,7 +27,7 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--pri);outli
 #player{position:relative;aspect-ratio:16/9;background:#000;overflow:hidden;border-radius:8px}
 #player:fullscreen{border-radius:0;aspect-ratio:auto}
 #stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4px}
-#stage video{max-width:100%;max-height:100%;min-width:0;object-fit:contain}#stage video{transform:none!important}#stage video.cam{flex:0 1 25%}#stage video.screen{flex:1 1 75%}
+#stage video{max-width:100%;max-height:100%;min-width:0;object-fit:contain}#stage video{transform:none!important}#stage video.mir{transform:scaleX(-1)!important}#stage video.cam{flex:0 1 25%}#stage video.screen{flex:1 1 75%}
 #stage:not(:has(.screen)) video.cam{flex:1 1 100%}
 #flow,#chatov{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .fl{position:absolute;left:100%;white-space:nowrap;font-size:clamp(16px,3vw,28px);font-weight:700;text-shadow:0 0 4px #000,0 0 2px #000;animation:fl 8s linear forwards}
@@ -83,7 +83,7 @@ const $=s=>document.querySelector(s),app=$("#app");
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let me=null,profiles={},online=[],cur=null,room=null,chC=null,isHost=false,joinMode=null,vols={},chatLog=[],lane=0;
 let cmode=localStorage.getItem("cmode")||"flow";
-let stby={on:false,text:localStorage.getItem("stbyText")||"まもなく開始します"},stbyTimer=null;
+let stby={on:false,text:localStorage.getItem("stbyText")||"まもなく開始します"},stbyTimer=null,mir=localStorage.getItem("mir")!=="0",mirOn=false;
 let bgm={ctx:null,dest:null,gain:null,mon:null,bus:null,src:null,track:null,timer:null,noise:null,playing:false},bf=[],bcfg={vol:.5,mon:false,sel:"b:calm"};
 const name=id=>profiles[id]?.username||"?",icon=id=>profiles[id]?.icon||"🙂";
 async function loadProfiles(){const {data}=await sb.from("profiles").select("*");(data||[]).forEach(x=>profiles[x.id]=x)}
@@ -144,7 +144,7 @@ function bindTop(){$("#home").onclick=viewHome;$("#me").onclick=()=>viewAuth("",
 async function leave(){
   if(chC){sb.removeChannel(chC);chC=null}
   if(room){room.disconnect();room=null}
-  clearInterval(stbyTimer);stby.on=false;bgmShutdown();
+  clearInterval(stbyTimer);stby.on=false;mirOn=false;bgmShutdown();
   cur=null;isHost=false;joinMode=null;chatLog=[];
 }
 async function viewHome(){
@@ -224,22 +224,22 @@ async function connect(mode,password){
   const refresh=()=>{updParts();updBar()};
   r.on(RoomEvent.TrackSubscribed,(t,pub,p)=>{attach(t,pub,p);if(t.kind==="audio")p.setVolume(vols[p.identity]??1);refresh()})
    .on(RoomEvent.TrackUnsubscribed,t=>{t.detach().forEach(e=>e.remove());refresh()})
-   .on(RoomEvent.LocalTrackPublished,(pub)=>{if(pub.track.kind==="video")attach(pub.track,pub,r.localParticipant);refresh()})
+   .on(RoomEvent.LocalTrackPublished,(pub)=>{if(pub.track.kind==="video"){attach(pub.track,pub,r.localParticipant);mirSync()}refresh()})
    .on(RoomEvent.LocalTrackUnpublished,pub=>{pub.track?.detach().forEach(e=>e.remove());refresh()})
-   .on(RoomEvent.ParticipantConnected,async p=>{if(!profiles[p.identity])await loadProfiles();if(isHost&&stby.on)sendStby();refresh()})
-   .on(RoomEvent.DataReceived,(pl,p,kind,topic)=>{if(topic!=="stby"||!cur||p?.identity!==cur.host_id)return;try{const d=JSON.parse(new TextDecoder().decode(pl));stby.on=!!d.on;stby.text=String(d.text||"").slice(0,60);applyStby()}catch(e){}}).on(RoomEvent.ParticipantDisconnected,refresh)
+   .on(RoomEvent.ParticipantConnected,async p=>{if(!profiles[p.identity])await loadProfiles();if(isHost)sendStby();refresh()})
+   .on(RoomEvent.DataReceived,(pl,p,kind,topic)=>{if(topic!=="stby"||!cur||p?.identity!==cur.host_id)return;try{const d=JSON.parse(new TextDecoder().decode(pl));stby.on=!!d.on;stby.text=String(d.text||"").slice(0,60);mirOn=!!d.mir;applyStby();applyMirror()}catch(e){}}).on(RoomEvent.ParticipantDisconnected,refresh)
    .on(RoomEvent.TrackMuted,refresh).on(RoomEvent.TrackUnmuted,refresh)
    .on(RoomEvent.ActiveSpeakersChanged,updSpeaking)
    .on(RoomEvent.Disconnected,()=>{if(room===r&&cur)toast("接続が切れました")});
   try{await r.connect(LIVEKIT_URL,data.token);await r.startAudio()}catch(e){toast("接続に失敗しました");return viewHome()}
   if(isHost){try{await r.localParticipant.setMicrophoneEnabled(true);await r.localParticipant.setCameraEnabled(true)}catch(e){toast("カメラ/マイクの許可が必要です")}}
   refresh();
-  clearInterval(stbyTimer);if(isHost)stbyTimer=setInterval(()=>{if(stby.on)sendStby()},4000);
+  clearInterval(stbyTimer);if(isHost)stbyTimer=setInterval(sendStby,4000);
 }
 const pOf=id=>room&&(id===room.localParticipant.identity?room.localParticipant:room.remoteParticipants.get(id));
 function attach(t,pub,p){
   const el=t.attach();
-  if(t.kind==="video"){el.className=pub.source===Track.Source.ScreenShare?"screen":"cam";el.playsInline=true;if(p)el.dataset.id=p.identity;$("#stage").append(el);updSpeaking()}
+  if(t.kind==="video"){el.className=pub.source===Track.Source.ScreenShare?"screen":"cam";el.playsInline=true;if(p)el.dataset.id=p.identity;$("#stage").append(el);applyMirror();updSpeaking()}
   else $("#audios").append(el);
 }
 function updSpeaking(){
@@ -268,7 +268,7 @@ function updBar(){
   const bar=$("#bar");if(!bar||!room)return;const lp=room.localParticipant;
   const b=(id,ic,l,on,c="")=>`<button class="rb ${on?"on":""} ${c}" id="${id}"><i>${ic}</i><small>${l}</small></button>`;
   const I={flow:"💬",chat:"📝",off:"🚫"},L={flow:"流れる",chat:"チャット",off:"コメなし"};
-  bar.innerHTML=(isHost?b("tc","📷","カメラ",lp.isCameraEnabled):"")+(isHost||lp.permissions?.canPublish?b("ts","🖥","画面",lp.isScreenShareEnabled):"")+(isHost?b("tf","🔄","切替",false)+b("tw","⏳","待機",stby.on)+b("tb","🎵","BGM",bgm.playing):"")
+  bar.innerHTML=(isHost?b("tc","📷","カメラ",lp.isCameraEnabled):"")+(isHost||lp.permissions?.canPublish?b("ts","🖥","画面",lp.isScreenShareEnabled):"")+(isHost?b("tf","🔄","切替",false)+b("tr","↔","反転",mir)+b("tw","⏳","待機",stby.on)+b("tb","🎵","BGM",bgm.playing):"")
     +b("tm",lp.isMicrophoneEnabled?"🎙":(isHost?"🔇":"🎤"),lp.isMicrophoneEnabled?"話し中":(isHost?"ミュート":"音声参加"),lp.isMicrophoneEnabled)
     +b("tk",I[cmode],L[cmode],cmode!=="off")+b("te","📞",isHost?"終了":"退出",false,"red");
   const t=(id,fn,on)=>$(id)&&($(id).onclick=async()=>{try{await fn(!on)}catch(e){toast("使えません: "+e.message)}updBar();updParts()});
@@ -282,7 +282,8 @@ function updBar(){
       await lp.setScreenShareEnabled(true)
     }
   },lp.isScreenShareEnabled);
-  if($("#tf"))$("#tf").onclick=async()=>{try{const tr=lp.getTrackPublication(Track.Source.Camera)?.videoTrack;if(!tr)return toast("先にカメラをオンにしてください");const f=tr.mediaStreamTrack.getSettings().facingMode;await tr.restartTrack({facingMode:f==="environment"?"user":"environment"})}catch(e){toast("切替できません: "+e.message)}updBar()};
+  if($("#tf"))$("#tf").onclick=async()=>{try{const tr=lp.getTrackPublication(Track.Source.Camera)?.videoTrack;if(!tr)return toast("先にカメラをオンにしてください");const f=tr.mediaStreamTrack.getSettings().facingMode;await tr.restartTrack({facingMode:f==="environment"?"user":"environment"});mirSync()}catch(e){toast("切替できません: "+e.message)}updBar()};
+  if($("#tr"))$("#tr").onclick=()=>{mir=!mir;localStorage.setItem("mir",mir?"1":"0");mirSync();updBar()};
   if($("#tw"))$("#tw").onclick=()=>{stby.on=!stby.on;applyStby();sendStby();updBar()};
   if($("#tb"))$("#tb").onclick=()=>{const h=$("#hp");if(h)h.style.display=h.style.display==="none"?"block":"none"};
   $("#tk").onclick=()=>{cmode={flow:"chat",chat:"off",off:"flow"}[cmode];localStorage.setItem("cmode",cmode);$("#player").className="m-"+cmode;$("#cm").value=cmode;$("#flow").innerHTML="";updBar()};
@@ -290,6 +291,13 @@ function updBar(){
     await sb.from("streams").update({status:"ended",ended_at:new Date().toISOString()}).eq("id",cur.id)}viewHome()};
 }
 
+/* ===== 左右反転（インカメ） ===== */
+function effMirror(){
+  const f=room?.localParticipant.getTrackPublication(Track.Source.Camera)?.videoTrack?.mediaStreamTrack?.getSettings().facingMode;
+  return mir&&f!=="environment";
+}
+function applyMirror(){document.querySelectorAll("#stage video.cam").forEach(v=>v.classList.toggle("mir",mirOn&&!!cur&&v.dataset.id===cur.host_id))}
+function mirSync(){if(isHost)mirOn=effMirror();applyMirror();sendStby()}
 /* ===== 待機画面 ===== */
 function applyStby(){
   const el=$("#stby");if(!el)return;
@@ -300,7 +308,7 @@ function applyStby(){
 }
 function sendStby(){
   if(!room||!isHost||room.state!=="connected")return;
-  room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({on:stby.on,text:stby.text})),{reliable:true,topic:"stby"}).catch(()=>{});
+  room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({on:stby.on,text:stby.text,mir:mirOn})),{reliable:true,topic:"stby"}).catch(()=>{});
 }
 /* ===== BGM ===== */
 const mf=m=>440*Math.pow(2,(m-69)/12);
