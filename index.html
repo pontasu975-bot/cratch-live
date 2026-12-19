@@ -397,7 +397,7 @@ function applyCollab(){
     v.style.display=ok?"":"none"});
 }
 /* ===== カメラの縦横を端末の向きに追従（外カメ対策） ===== */
-function camRes(p){return p?{width:720,height:1280,aspectRatio:9/16,frameRate:30}:{width:1280,height:720,aspectRatio:16/9,frameRate:30}}
+function camRes(p){return p?{width:720,height:1280,frameRate:30}:{width:1280,height:720,frameRate:30}}
 let fitBusy=false,fitTimer=null;
 async function fitCam(){
   if(!isHost||!room||fitBusy)return;
@@ -415,10 +415,9 @@ async function fitCam(){
   }catch(e){}
   fitBusy=false;mirSync();
 }
-function fitCamSoon(){clearTimeout(fitTimer);fitTimer=setTimeout(fitCam,500)}
+function fitCamSoon(){clearTimeout(fitTimer);fitTimer=setTimeout(()=>fitCam().catch(()=>{}),900)}
 window.addEventListener("orientationchange",fitCamSoon);
 screen.orientation?.addEventListener?.("change",fitCamSoon);
-window.addEventListener("resize",fitCamSoon);
 /* ===== 左右反転（インカメ） ===== */
 function effMirror(){
   const f=room?.localParticipant.getTrackPublication(Track.Source.Camera)?.videoTrack?.mediaStreamTrack?.getSettings().facingMode;
