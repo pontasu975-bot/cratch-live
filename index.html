@@ -177,7 +177,7 @@ function bindTop(){$("#home").onclick=viewHome;$("#me").onclick=()=>viewAuth("",
 async function leave(){
   if(chC){sb.removeChannel(chC);chC=null}
   if(room){room.disconnect();room=null}
-  clearInterval(stbyTimer);stby.on=false;mirOn=false;colReq=new Set();colOk=new Set();colState="idle";camFace="user";bgmShutdown();
+  clearInterval(stbyTimer);stby.on=false;mirOn=false;colReq=new Set();colOk=new Set();colState="idle";camFace="user";try{screen.orientation?.unlock?.()}catch(e){}bgmShutdown();
   cur=null;isHost=false;joinMode=null;chatLog=[];
 }
 async function viewHome(){
@@ -261,7 +261,7 @@ async function connect(mode,password){
   const refresh=()=>{updParts();updBar()};
   r.on(RoomEvent.TrackSubscribed,(t,pub,p)=>{attach(t,pub,p);if(t.kind==="audio")p.setVolume(vols[p.identity]??1);refresh()})
    .on(RoomEvent.TrackUnsubscribed,t=>{t.detach().forEach(e=>e.remove());refresh()})
-   .on(RoomEvent.LocalTrackPublished,(pub)=>{if(pub.track.kind==="video"){attach(pub.track,pub,r.localParticipant);mirSync();if(isHost&&pub.source===Track.Source.Camera)fitCamera(pub.track,true).then(mirSync)}refresh()})
+   .on(RoomEvent.LocalTrackPublished,(pub)=>{if(pub.track.kind==="video"){attach(pub.track,pub,r.localParticipant);mirSync();if(isHost&&pub.source===Track.Source.Camera)fitCamera(pub.track).then(mirSync)}refresh()})
    .on(RoomEvent.LocalTrackUnpublished,pub=>{pub.track?.detach().forEach(e=>e.remove());refresh()})
    .on(RoomEvent.ParticipantConnected,async p=>{if(!profiles[p.identity])await loadProfiles();if(isHost)sendStby();refresh()})
    .on(RoomEvent.DataReceived,(pl,p,kind,topic)=>{if(topic==="collab"){onCollab(pl,p);return}if(topic==="stamp"){try{const d=JSON.parse(new TextDecoder().decode(pl));if(STAMPS.includes(d.e))floatStamp(d.e)}catch(e){}return}if(topic!=="stby"||!cur||p?.identity!==cur.host_id)return;try{const d=JSON.parse(new TextDecoder().decode(pl));stby.on=!!d.on;stby.text=String(d.text||"").slice(0,60);mirOn=!!d.mir;colOk=new Set(Array.isArray(d.col)?d.col.slice(0,2).map(String):[]);applyStby();applyMirror();applyCollab()}catch(e){}}).on(RoomEvent.ParticipantDisconnected,refresh)
@@ -309,7 +309,7 @@ function updBar(){
   const bar=$("#bar");if(!bar||!room)return;const lp=room.localParticipant;
   const b=(id,ic,l,on,c="")=>`<button class="rb ${on?"on":""} ${c}" id="${id}"><i>${ic}</i><small>${l}</small></button>`;
   const I={flow:"💬",chat:"📝",off:"🚫"},L={flow:"流れる",chat:"チャット",off:"コメなし"};
-  const hh=(isHost?b("tc","📷","カメラ",lp.isCameraEnabled):"")+(isHost||lp.permissions?.canPublish?b("ts","🖥","画面",lp.isScreenShareEnabled):"")+(isHost?b("tf","🔄","切替",false)+b("tz","🔍","外カメ"+(fitMode==="crop"?"拡大":"全体"),false)+b("tr","↔","反転",mir)+b("tw","⏳","待機",stby.on)+b("tb","🎵","BGM",bgm.playing):"")
+  const hh=(isHost?b("tc","📷","カメラ",lp.isCameraEnabled):"")+(isHost||lp.permissions?.canPublish?b("ts","🖥","画面",lp.isScreenShareEnabled):"")+(isHost?b("tf","🔄","切替",false)+b("tv","📱",outMode==="p"?"縦配信":"横配信",false)+b("tz","🔍","余白"+(fitMode==="crop"?"なし":"ぼかし"),false)+b("tr","↔","反転",mir)+b("tw","⏳","待機",stby.on)+b("tb","🎵","BGM",bgm.playing):"")
     +(isHost?(colOk.size?b("tx","🤝","コラボ終了",true):""):b("tx",colState==="ok"?"📷":colState==="wait"?"⏳":"🤝",colState==="ok"?(lp.isCameraEnabled?"コラボ中":"カメラ開始"):colState==="wait"?"申請中":"コラボ申請",colState!=="idle"))
     +b("tm",lp.isMicrophoneEnabled?"🎙":(isHost?"🔇":"🎤"),lp.isMicrophoneEnabled?"話し中":(isHost?"ミュート":"音声参加"),lp.isMicrophoneEnabled)
     +b("tk",I[cmode],L[cmode],cmode!=="off")+b("te","📞",isHost?"終了":"退出",false,"red");
@@ -331,7 +331,8 @@ function updBar(){
       await tr.restartTrack({facingMode:fm,resolution:camRes(false)});
       camFace=fm;fitBusy=false;await fitCamera(tr);
       mirSync()}catch(e){toast("切替できません: "+e.message)}updBar()};
-  if($("#tz"))$("#tz").onclick=()=>{fitMode=fitMode==="crop"?"blur":"crop";localStorage.setItem("fitMode",fitMode);toast("縦持ちで外カメが横長のとき: "+(fitMode==="crop"?"拡大して縦に切り抜く":"全体を表示（背景ぼかし）"));updBar()};
+  if($("#tv"))$("#tv").onclick=()=>{outMode=outMode==="p"?"l":"p";localStorage.setItem("outMode",outMode);toast("配信の向き: "+(outMode==="p"?"縦（9:16）":"横（16:9）"));updBar();lockOrient()};
+  if($("#tz"))$("#tz").onclick=()=>{fitMode=fitMode==="crop"?"blur":"crop";localStorage.setItem("fitMode",fitMode);toast("向きが合わないとき: "+(fitMode==="crop"?"拡大して切り抜く（余白なし）":"全体を表示（余白はぼかし）"));updBar()};
   if($("#tx"))$("#tx").onclick=async()=>{try{
     if(isHost){colEndAll();toast("コラボを終了しました")}
     else if(colState==="idle"){colSend(cur.host_id,{t:"req"});colState="wait";toast("コラボを申請しました")}
@@ -397,9 +398,11 @@ function applyCollab(){
     const ok=!cur||!id||id===cur.host_id||colOk.has(id)||(id===me2&&colState==="ok");
     v.style.display=ok?"":"none"});
 }
-/* ===== カメラの縦横を端末の向きに合わせる（BUILD cam5） ===== */
-const BUILD="cam5";
-let camFace="user",fitBusy=false,fitTimer=null,fitMode=localStorage.getItem("fitMode")==="crop"?"crop":"blur";
+/* ===== 配信の縦横をボタンで決める（BUILD cam6） ===== */
+const BUILD="cam6";
+let camFace="user",fitBusy=false;
+let outMode=localStorage.getItem("outMode")||(innerHeight>innerWidth?"p":"l");   /* p=縦 / l=横 */
+let fitMode=localStorage.getItem("fitMode")==="crop"?"crop":"blur";               /* blur=全体(ぼかし背景) / crop=拡大 */
 const camRes=p=>p?{width:720,height:1280,frameRate:30}:{width:1280,height:720,frameRate:30};
 function cropProc(){
   let vid=null,cv=null,ctx=null,tc=null,tctx=null,stop=false,timer=0;
@@ -407,7 +410,7 @@ function cropProc(){
     if(stop||!vid||!ctx)return;
     const w=vid.videoWidth,h=vid.videoHeight;
     if(w&&h){
-      const wantP=innerHeight>innerWidth;
+      const wantP=outMode==="p";
       try{
         if((h>w)===wantP){
           if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
@@ -449,52 +452,28 @@ function cropProc(){
     async destroy(){stop=true;clearTimeout(timer);this.processedTrack?.stop();if(vid){vid.srcObject=null;vid.remove()}}
   };
 }
-const rawTrack=tr=>tr._mediaStreamTrack||tr.mediaStreamTrack;
-/* ブラウザの申告ではなく、実際に届くフレームの大きさを測る */
-function realSize(ms){
-  return new Promise(res=>{
-    const v=document.createElement("video");v.muted=true;v.playsInline=true;
-    Object.assign(v.style,{position:"fixed",left:"0",top:"0",width:"2px",height:"2px",opacity:"0.01",pointerEvents:"none"});
-    document.body.append(v);
-    let d=false;const done=()=>{if(d)return;d=true;const r={w:v.videoWidth,h:v.videoHeight};v.srcObject=null;v.remove();res(r)};
-    v.onloadeddata=()=>setTimeout(done,200);
-    v.srcObject=new MediaStream([ms]);v.play().catch(()=>{});
-    setTimeout(done,2000);
-  });
+/* 配信の縦横ボタンに合わせて端末の画面向きも固定する（Chromeは全画面中のみ可） */
+async function lockOrient(){
+  const o=outMode==="p"?"portrait":"landscape";
+  try{
+    if(!screen.orientation?.lock)throw new Error("unsupported");
+    const pl=$("#player");
+    if(!document.fullscreenElement&&!document.webkitFullscreenElement&&pl)await (pl.requestFullscreen?.()||pl.webkitRequestFullscreen?.());
+    await screen.orientation.lock(o);
+  }catch(e){toast("端末の向きは自動で変えられませんでした（全画面でのみ対応・iPhoneは非対応）。手で回してください",6000)}
 }
-async function fitCamera(tr,quiet){
+["fullscreenchange","webkitfullscreenchange"].forEach(ev=>document.addEventListener(ev,()=>{if(!document.fullscreenElement&&!document.webkitFullscreenElement)try{screen.orientation?.unlock?.()}catch(e){}}));
+const rawTrack=tr=>tr._mediaStreamTrack||tr.mediaStreamTrack;tr._mediaStreamTrack||tr.mediaStreamTrack;
+/* 配信者のカメラに縦横変換を常時かける（縦横が合っていればそのまま通す） */
+async function fitCamera(tr){
   if(!tr||fitBusy)return;
   fitBusy=true;
   try{
-    const wantP=innerHeight>innerWidth;
-    if(tr.getProcessor?.())await tr.stopProcessor();
-    const st=rawTrack(tr).getSettings();
-    if(st.facingMode)camFace=st.facingMode;
-    let r=await realSize(rawTrack(tr));
-    const bad=x=>x.w&&x.h&&(x.h>x.w)!==wantP;
-    if(bad(r)&&st.facingMode){
-      for(const req of [camRes(true),camRes(false)]){
-        await tr.restartTrack({facingMode:st.facingMode,resolution:req});
-        r=await realSize(rawTrack(tr));
-        if(!bad(r))break;
-      }
-    }
-    let note="そのまま";
-    if(bad(r)){await tr.setProcessor(cropProc());note=fitMode==="crop"?"拡大":"全体表示"}
-    if(!quiet||note!=="そのまま")toast(`${BUILD} ${camFace==="environment"?"外":"内"}カメ 実${r.w}x${r.h} 目標:${wantP?"縦":"横"} 補正:${note}`,7000);
+    const f=rawTrack(tr).getSettings().facingMode;if(f)camFace=f;
+    if(!tr.getProcessor?.())await tr.setProcessor(cropProc());
   }catch(e){toast(`${BUILD} カメラ調整エラー: ${e.message||e}`,9000)}
   fitBusy=false;
 }
-function fitCamSoon(){
-  clearTimeout(fitTimer);
-  fitTimer=setTimeout(()=>{
-    if(!isHost||!room)return;
-    const tr=room.localParticipant.getTrackPublication(Track.Source.Camera)?.videoTrack;
-    if(tr&&!tr.getProcessor?.())fitCamera(tr,true);
-  },900);
-}
-window.addEventListener("orientationchange",fitCamSoon);
-screen.orientation?.addEventListener?.("change",fitCamSoon);
 /* ===== 左右反転（インカメ） ===== */
 function effMirror(){
   return mir&&camFace!=="environment";
