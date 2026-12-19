@@ -101,6 +101,7 @@ table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-top:1px soli
 .sb:active{transform:scale(.88)}
 #stt{padding:8px 11px}
 .icons{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}.ic{background:var(--p2);border:2px solid transparent;border-radius:8px;font-size:22px;padding:6px 0;cursor:pointer}.ic.on{border-color:var(--pri)}.av{font-size:16px}
+#cqm{position:fixed;left:12px;right:12px;top:calc(64px + env(safe-area-inset-top));z-index:90;background:var(--p1);border:1px solid var(--ln);border-radius:12px;padding:12px;box-shadow:0 8px 30px #000a;max-height:60vh;overflow:auto}#cqm .r{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--ln)}#cqm .r span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -351,6 +352,7 @@ function updBar(){
   const I={flow:"💬",chat:"📝",off:"🚫"},L={flow:"流れる",chat:"チャット",off:"コメなし"};
   const hh=(isHost?b("tc","📷","カメラ",lp.isCameraEnabled):"")+(isHost||lp.permissions?.canPublish?b("ts","🖥","画面",lp.isScreenShareEnabled):"")+(isHost?b("tf","🔄","切替",false)+b("tv","📱",outMode==="p"?"縦配信":"横配信",false)+b("tz","🔍","余白"+(fitMode==="crop"?"なし":"ぼかし"),false)+b("tr","↔","反転",mir)+b("tw","⏳","待機",stby.on)+b("tb","🎵","BGM",bgm.playing)+b("tn","🛠","管理",false):"")
     +(isHost?(colOk.size?b("tx","🤝","コラボ終了",true):""):b("tx",colState==="ok"?"📷":colState==="wait"?"⏳":"🤝",colState==="ok"?(lp.isCameraEnabled?"コラボ中":"カメラ開始"):colState==="wait"?"申請中":"コラボ申請",colState!=="idle"))
+    +(isHost?b("tq","📋","申請"+(colReq.size?"("+colReq.size+")":""),colReq.size>0):"")
     +b("tm",lp.isMicrophoneEnabled?"🎙":(isHost?"🔇":"🎤"),lp.isMicrophoneEnabled?"話し中":(isHost?"ミュート":"音声参加"),lp.isMicrophoneEnabled)
     +b("tk",I[cmode],L[cmode],cmode!=="off")+b("te","📞",isHost?"終了":"退出",false,"red");
   bar.innerHTML=hh;
@@ -374,9 +376,10 @@ function updBar(){
   if($("#tn"))$("#tn").onclick=xMenu;
   if($("#tv"))$("#tv").onclick=()=>{outMode=outMode==="p"?"l":"p";localStorage.setItem("outMode",outMode);toast("配信の向き: "+(outMode==="p"?"縦（9:16）":"横（16:9）"));updBar();lockOrient()};
   if($("#tz"))$("#tz").onclick=()=>{fitMode=fitMode==="crop"?"blur":"crop";localStorage.setItem("fitMode",fitMode);toast("向きが合わないとき: "+(fitMode==="crop"?"拡大して切り抜く（余白なし）":"全体を表示（余白はぼかし）"));updBar()};
+  if($("#tq"))$("#tq").onclick=()=>{const m=$("#cqm");if(m)m.remove();else{const d=document.createElement("div");d.id="cqm";document.body.append(d);renderColReq()}};
   if($("#tx"))$("#tx").onclick=async()=>{try{
     if(isHost){colEndAll();toast("コラボを終了しました")}
-    else if(colState==="idle"){colSend(cur.host_id,{t:"req"});colState="wait";toast("コラボを申請しました")}
+    else if(colState==="idle"){const r=colSend(cur.host_id,{t:"req"});colState="wait";toast("コラボを申請しました");Promise.resolve(r).then(x=>{if(x&&x!=="ok")toast("申請の通信に失敗しました: "+x,6000)}).catch(()=>{})}
     else if(colState==="wait"){colSend(cur.host_id,{t:"cancel"});colState="idle"}
     else if(lp.isCameraEnabled){await lp.setCameraEnabled(false);colSend(cur.host_id,{t:"end"});colState="idle"}
     else await colStart();
@@ -408,14 +411,14 @@ function sendStamp(e){
   try{chC?.send({type:"broadcast",event:"stamp",payload:{e,i,u:me?.id}})?.catch?.(()=>{})}catch(x){}
 }
 /* ===== 2画面コラボ（視聴者の申請→配信者が承認） ===== */
-function bsend(topic,o,to){try{chC?.send({type:"broadcast",event:"d",payload:{t:topic,to:to||null,u:me?.id,o}})?.catch?.(()=>{})}catch(x){}}
-function colSend(id,o){if(!room||room.state!=="connected"||!id)return;o={...o,_i:Math.random().toString(36).slice(2,10)};room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(o)),{reliable:true,topic:"collab",destinationIdentities:[id]}).catch(()=>{});bsend("collab",o,id)}
+function bsend(topic,o,to){try{return chC?chC.send({type:"broadcast",event:"d",payload:{t:topic,to:to||null,u:me?.id,o}}).catch(()=>"error"):Promise.resolve("no-channel")}catch(x){return Promise.resolve(String(x))}}
+function colSend(id,o){if(!room||room.state!=="connected"||!id)return;o={...o,_i:Math.random().toString(36).slice(2,10)};room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(o)),{reliable:true,topic:"collab",destinationIdentities:[id]}).catch(()=>{});return bsend("collab",o,id)}
 function onCollab(pl,p){
   let d;try{d=(pl&&pl.byteLength!==undefined)?JSON.parse(new TextDecoder().decode(pl)):pl}catch(e){return}
   if(!p||!cur||!d)return;
   if(d._i){if(seenSt.has(d._i))return;seenSt.add(d._i)}
   if(isHost){
-    if(d.t==="req"){colReq.add(p.identity);toast(name(p.identity)+"さんがコラボを希望しています")}
+    if(d.t==="req"){colReq.add(p.identity);toast(name(p.identity)+"さんがコラボを希望しています");if(!profiles[p.identity])loadProfiles().then(()=>renderColReq())}
     else if(d.t==="cancel")colReq.delete(p.identity);
     else if(d.t==="end"){colReq.delete(p.identity);if(colOk.delete(p.identity)){sendStby();applyCollab()}}
     renderColReq();updBar();
@@ -430,13 +433,21 @@ function colApprove(id){
   colOk.forEach(o=>{if(o!==id)colSend(o,{t:"no",r:"end"})});
   colOk=new Set([id]);colReq.delete(id);colSend(id,{t:"ok"});sendStby();applyCollab();renderColReq();updBar();
 }
-function colDeny(id){colReq.delete(id);colSend(id,{t:"no"});renderColReq()}
+function colDeny(id){colReq.delete(id);colSend(id,{t:"no"});renderColReq();updBar()}
 function colEndAll(){colOk.forEach(id=>colSend(id,{t:"no",r:"end"}));colOk=new Set();sendStby();applyCollab();updBar()}
 function renderColReq(){
   const el=$("#cq");if(!el)return;
   el.innerHTML=[...colReq].map(id=>`<div><span>🤝 ${esc(icon(id))} ${esc(name(id))} がコラボ希望</span><button class="btn pri" data-a="${esc(id)}">承認</button><button class="btn" data-d="${esc(id)}">拒否</button></div>`).join("");
   el.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>colApprove(b.dataset.a));
   el.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>colDeny(b.dataset.d));
+  const m=$("#cqm");
+  if(m){
+    m.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:6px"><b>🤝 コラボ申請リスト</b><button class="btn" id="cqx">閉じる</button></div>`
+      +([...colReq].map(id=>`<div class="r"><span>${esc(icon(id))} ${esc(name(id))}</span><button class="btn pri" data-a="${esc(id)}">承認</button><button class="btn" data-d="${esc(id)}">拒否</button></div>`).join("")||'<div class="mu">申請はまだありません</div>');
+    m.querySelector("#cqx").onclick=()=>m.remove();
+    m.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>colApprove(b.dataset.a));
+    m.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>colDeny(b.dataset.d));
+  }
 }
 /* 配信者と承認済みの人以外のカメラ映像は表示しない */
 function applyCollab(){
