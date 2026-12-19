@@ -323,7 +323,11 @@ function updBar(){
       await lp.setScreenShareEnabled(true)
     }
   },lp.isScreenShareEnabled);
-  if($("#tf"))$("#tf").onclick=async()=>{try{const tr=lp.getTrackPublication(Track.Source.Camera)?.videoTrack;if(!tr)return toast("先にカメラをオンにしてください");const st=tr.mediaStreamTrack.getSettings(),o={facingMode:st.facingMode==="environment"?"user":"environment"};if(st.width&&st.height)o.resolution={width:st.width,height:st.height,frameRate:st.frameRate||30};await tr.restartTrack(o);mirSync()}catch(e){toast("切替できません: "+e.message)}updBar()};
+  if($("#tf"))$("#tf").onclick=async()=>{try{const tr=lp.getTrackPublication(Track.Source.Camera)?.videoTrack;if(!tr)return toast("先にカメラをオンにしてください");const st=tr.mediaStreamTrack.getSettings(),fm=st.facingMode==="environment"?"user":"environment",wasPortrait=st.height>st.width;
+      await tr.restartTrack({facingMode:fm,resolution:{width:1280,height:720,frameRate:30}});
+      const ns=tr.mediaStreamTrack.getSettings();
+      if(st.width&&ns.width&&(ns.height>ns.width)!==wasPortrait)await tr.restartTrack({facingMode:fm,resolution:{width:720,height:1280,frameRate:30}});
+      mirSync()}catch(e){toast("切替できません: "+e.message)}updBar()};
   if($("#tr"))$("#tr").onclick=()=>{mir=!mir;localStorage.setItem("mir",mir?"1":"0");mirSync();updBar()};
   if($("#tw"))$("#tw").onclick=()=>{stby.on=!stby.on;applyStby();sendStby();updBar()};
   if($("#tb"))$("#tb").onclick=()=>{const h=$("#hp");if(!h)return;const fs=!!document.fullscreenElement;if(fs)document.exitFullscreen?.();h.style.display=(fs||h.style.display==="none")?"block":"none"};
