@@ -103,6 +103,15 @@ table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-top:1px soli
 .icons{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}.ic{background:var(--p2);border:2px solid transparent;border-radius:8px;font-size:22px;padding:6px 0;cursor:pointer}.ic.on{border-color:var(--pri)}.av{font-size:16px}
 </style></head>
 <body><div id="app"></div>
+<script>
+(function(){
+var box;function show(t){if(!box){box=document.createElement("div");box.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#300;color:#fff;font:12px/1.5 monospace;padding:10px;white-space:pre-wrap;max-height:50vh;overflow:auto";document.body.appendChild(box)}box.textContent+=t+"\n"}
+window.addEventListener("error",function(e){show("[ERROR] "+(e.message||(e.target&&(e.target.src||e.target.href))||e))},true);
+window.addEventListener("unhandledrejection",function(e){show("[REJECT] "+(e.reason&&(e.reason.stack||e.reason.message)||e.reason))});
+[["config.js","./config.js"],["supabase","https://esm.sh/@supabase/supabase-js@2"],["livekit","https://esm.sh/livekit-client@2"]].forEach(function(a){
+import(a[1]).catch(function(e){show("[LOAD FAILED] "+a[0]+" ("+a[1]+"): "+(e&&e.message||e))})});
+})();
+</script>
 <script type="module">
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2";
 import {Room,RoomEvent,Track,LocalAudioTrack} from "https://esm.sh/livekit-client@2";
