@@ -309,7 +309,7 @@ function updBar(){
   const bar=$("#bar");if(!bar||!room)return;const lp=room.localParticipant;
   const b=(id,ic,l,on,c="")=>`<button class="rb ${on?"on":""} ${c}" id="${id}"><i>${ic}</i><small>${l}</small></button>`;
   const I={flow:"💬",chat:"📝",off:"🚫"},L={flow:"流れる",chat:"チャット",off:"コメなし"};
-  const hh=(isHost?b("tc","📷","カメラ",lp.isCameraEnabled):"")+(isHost||lp.permissions?.canPublish?b("ts","🖥","画面",lp.isScreenShareEnabled):"")+(isHost?b("tf","🔄","切替",false)+b("tr","↔","反転",mir)+b("tw","⏳","待機",stby.on)+b("tb","🎵","BGM",bgm.playing):"")
+  const hh=(isHost?b("tc","📷","カメラ",lp.isCameraEnabled):"")+(isHost||lp.permissions?.canPublish?b("ts","🖥","画面",lp.isScreenShareEnabled):"")+(isHost?b("tf","🔄","切替",false)+b("tz","🔍","外カメ"+(fitMode==="crop"?"拡大":"全体"),false)+b("tr","↔","反転",mir)+b("tw","⏳","待機",stby.on)+b("tb","🎵","BGM",bgm.playing):"")
     +(isHost?(colOk.size?b("tx","🤝","コラボ終了",true):""):b("tx",colState==="ok"?"📷":colState==="wait"?"⏳":"🤝",colState==="ok"?(lp.isCameraEnabled?"コラボ中":"カメラ開始"):colState==="wait"?"申請中":"コラボ申請",colState!=="idle"))
     +b("tm",lp.isMicrophoneEnabled?"🎙":(isHost?"🔇":"🎤"),lp.isMicrophoneEnabled?"話し中":(isHost?"ミュート":"音声参加"),lp.isMicrophoneEnabled)
     +b("tk",I[cmode],L[cmode],cmode!=="off")+b("te","📞",isHost?"終了":"退出",false,"red");
@@ -331,6 +331,7 @@ function updBar(){
       await tr.restartTrack({facingMode:fm,resolution:camRes(false)});
       camFace=fm;fitBusy=false;await fitCamera(tr);
       mirSync()}catch(e){toast("切替できません: "+e.message)}updBar()};
+  if($("#tz"))$("#tz").onclick=()=>{fitMode=fitMode==="crop"?"blur":"crop";localStorage.setItem("fitMode",fitMode);toast("縦持ちで外カメが横長のとき: "+(fitMode==="crop"?"拡大して縦に切り抜く":"全体を表示（背景ぼかし）"));updBar()};
   if($("#tx"))$("#tx").onclick=async()=>{try{
     if(isHost){colEndAll();toast("コラボを終了しました")}
     else if(colState==="idle"){colSend(cur.host_id,{t:"req"});colState="wait";toast("コラボを申請しました")}
@@ -396,25 +397,39 @@ function applyCollab(){
     const ok=!cur||!id||id===cur.host_id||colOk.has(id)||(id===me2&&colState==="ok");
     v.style.display=ok?"":"none"});
 }
-/* ===== カメラの縦横を端末の向きに合わせる（BUILD cam4） ===== */
-const BUILD="cam4";
-let camFace="user",fitBusy=false,fitTimer=null;
+/* ===== カメラの縦横を端末の向きに合わせる（BUILD cam5） ===== */
+const BUILD="cam5";
+let camFace="user",fitBusy=false,fitTimer=null,fitMode=localStorage.getItem("fitMode")==="crop"?"crop":"blur";
 const camRes=p=>p?{width:720,height:1280,frameRate:30}:{width:1280,height:720,frameRate:30};
 function cropProc(){
-  let vid=null,cv=null,ctx=null,stop=false,timer=0;
+  let vid=null,cv=null,ctx=null,tc=null,tctx=null,stop=false,timer=0;
   const draw=()=>{
     if(stop||!vid||!ctx)return;
     const w=vid.videoWidth,h=vid.videoHeight;
     if(w&&h){
       const wantP=innerHeight>innerWidth;
-      let sx=0,sy=0,sw=w,sh=h;
-      if((h>w)!==wantP){
-        const ar=wantP?9/16:16/9;
-        if(w/h>ar){sh=h;sw=Math.round(h*ar);sx=Math.round((w-sw)/2)}
-        else{sw=w;sh=Math.round(w/ar);sy=Math.round((h-sh)/2)}
-      }
-      if(cv.width!==sw||cv.height!==sh){cv.width=sw;cv.height=sh}
-      try{ctx.drawImage(vid,sx,sy,sw,sh,0,0,sw,sh)}catch(e){}
+      try{
+        if((h>w)===wantP){
+          if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+          ctx.drawImage(vid,0,0);
+        }else if(fitMode==="crop"){
+          const ar=wantP?9/16:16/9;let sx=0,sy=0,sw=w,sh=h;
+          if(w/h>ar){sw=Math.round(h*ar);sx=Math.round((w-sw)/2)}else{sh=Math.round(w/ar);sy=Math.round((h-sh)/2)}
+          if(cv.width!==sw||cv.height!==sh){cv.width=sw;cv.height=sh}
+          ctx.drawImage(vid,sx,sy,sw,sh,0,0,sw,sh);
+        }else{
+          const ow=wantP?720:1280,oh=wantP?1280:720;
+          if(cv.width!==ow||cv.height!==oh){cv.width=ow;cv.height=oh}
+          const tw=32,th=Math.max(8,Math.round(32*oh/ow));
+          if(tc.width!==tw||tc.height!==th){tc.width=tw;tc.height=th}
+          const k=Math.max(tw/w,th/h),sw=tw/k,sh=th/k;
+          tctx.drawImage(vid,(w-sw)/2,(h-sh)/2,sw,sh,0,0,tw,th);
+          ctx.imageSmoothingEnabled=true;ctx.drawImage(tc,0,0,tw,th,0,0,ow,oh);
+          ctx.fillStyle="rgba(0,0,0,.35)";ctx.fillRect(0,0,ow,oh);
+          const sc=Math.min(ow/w,oh/h),dw=w*sc,dh=h*sc;
+          ctx.drawImage(vid,0,0,w,h,(ow-dw)/2,(oh-dh)/2,dw,dh);
+        }
+      }catch(e){}
     }
     if(vid.requestVideoFrameCallback)vid.requestVideoFrameCallback(draw);else timer=setTimeout(draw,33);
   };
@@ -426,6 +441,7 @@ function cropProc(){
       document.body.append(vid);
       vid.srcObject=new MediaStream([o.track]);await vid.play().catch(()=>{});
       cv=document.createElement("canvas");cv.width=720;cv.height=1280;ctx=cv.getContext("2d");
+      tc=document.createElement("canvas");tctx=tc.getContext("2d");
       this.processedTrack=cv.captureStream(30).getVideoTracks()[0];
       stop=false;draw();
     },
@@ -434,26 +450,38 @@ function cropProc(){
   };
 }
 const rawTrack=tr=>tr._mediaStreamTrack||tr.mediaStreamTrack;
+/* ブラウザの申告ではなく、実際に届くフレームの大きさを測る */
+function realSize(ms){
+  return new Promise(res=>{
+    const v=document.createElement("video");v.muted=true;v.playsInline=true;
+    Object.assign(v.style,{position:"fixed",left:"0",top:"0",width:"2px",height:"2px",opacity:"0.01",pointerEvents:"none"});
+    document.body.append(v);
+    let d=false;const done=()=>{if(d)return;d=true;const r={w:v.videoWidth,h:v.videoHeight};v.srcObject=null;v.remove();res(r)};
+    v.onloadeddata=()=>setTimeout(done,200);
+    v.srcObject=new MediaStream([ms]);v.play().catch(()=>{});
+    setTimeout(done,2000);
+  });
+}
 async function fitCamera(tr,quiet){
   if(!tr||fitBusy)return;
   fitBusy=true;
-  let note="";
   try{
     const wantP=innerHeight>innerWidth;
     if(tr.getProcessor?.())await tr.stopProcessor();
-    let st=rawTrack(tr).getSettings();
+    const st=rawTrack(tr).getSettings();
     if(st.facingMode)camFace=st.facingMode;
-    const bad=x=>x.width&&x.height&&(x.height>x.width)!==wantP;
-    if(bad(st)&&st.facingMode){
-      for(const req of [camRes(false),camRes(true)]){
+    let r=await realSize(rawTrack(tr));
+    const bad=x=>x.w&&x.h&&(x.h>x.w)!==wantP;
+    if(bad(r)&&st.facingMode){
+      for(const req of [camRes(true),camRes(false)]){
         await tr.restartTrack({facingMode:st.facingMode,resolution:req});
-        st=rawTrack(tr).getSettings();
-        if(!bad(st))break;
+        r=await realSize(rawTrack(tr));
+        if(!bad(r))break;
       }
     }
-    if(bad(st)){await tr.setProcessor(cropProc());note="切抜"}
-    else note="そのまま";
-    if(!quiet||note==="切抜")toast(`${BUILD} ${camFace==="environment"?"外":"内"}カメ ${st.width}x${st.height} 目標:${wantP?"縦":"横"} 補正:${note}`,7000);
+    let note="そのまま";
+    if(bad(r)){await tr.setProcessor(cropProc());note=fitMode==="crop"?"拡大":"全体表示"}
+    if(!quiet||note!=="そのまま")toast(`${BUILD} ${camFace==="environment"?"外":"内"}カメ 実${r.w}x${r.h} 目標:${wantP?"縦":"横"} 補正:${note}`,7000);
   }catch(e){toast(`${BUILD} カメラ調整エラー: ${e.message||e}`,9000)}
   fitBusy=false;
 }
