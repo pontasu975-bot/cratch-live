@@ -293,9 +293,20 @@ async function connect(mode,password){
   if((document.fullscreenElement||document.webkitFullscreenElement)===p)p.setAttribute("data-fs","");else p.removeAttribute("data-fs");
 }));
 const pOf=id=>room&&(id===room.localParticipant.identity?room.localParticipant:room.remoteParticipants.get(id));
+/* 同じ人の同じ種類の映像が2つ並ぶ不具合の対策：映像が生きている1つだけ残す */
+function dedupeVideos(){
+  const live=v=>{const ts=v.srcObject?.getVideoTracks?.()||[];return ts.some(t=>t.readyState==="live"&&!t.muted)};
+  const g={};
+  document.querySelectorAll("#stage video").forEach(v=>{const k=(v.classList.contains("screen")?"s":"c")+"|"+(v.dataset.id||"");(g[k]=g[k]||[]).push(v)});
+  Object.values(g).forEach(a=>{
+    if(a.length<2)return;
+    const ok=a.filter(live),keep=ok.length?ok[ok.length-1]:a[a.length-1];
+    a.forEach(v=>{if(v!==keep){try{v.srcObject=null}catch(e){}v.remove()}});
+  });
+}
 function attach(t,pub,p){
   const el=t.attach();
-  if(t.kind==="video"){el.className=pub.source===Track.Source.ScreenShare?"screen":"cam";el.playsInline=true;if(p)el.dataset.id=p.identity;$("#stage").append(el);applyMirror();applyCollab();updSpeaking()}
+  if(t.kind==="video"){el.className=pub.source===Track.Source.ScreenShare?"screen":"cam";el.playsInline=true;if(p)el.dataset.id=p.identity;$("#stage").append(el);dedupeVideos();[800,2500,6000].forEach(ms=>setTimeout(dedupeVideos,ms));applyMirror();applyCollab();updSpeaking()}
   else $("#audios").append(el);
 }
 function updSpeaking(){
