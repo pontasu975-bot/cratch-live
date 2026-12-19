@@ -37,6 +37,7 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--pri);outli
 #stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4px}
 #stage video{max-width:100%;max-height:100%;min-width:0;object-fit:contain}#stage video{transform:none!important}#stage video.mir{transform:scaleX(-1)!important}#stage video.cam{flex:0 1 25%}#stage video.screen{flex:1 1 75%}
 #stage:not(:has(.screen)) video.cam{flex:1 1 100%}
+#cq{position:absolute;left:8px;right:8px;top:8px;z-index:6;display:flex;flex-direction:column;gap:6px}#cq div{background:#000c;border:1px solid var(--ln);border-radius:10px;padding:6px 10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}#cq span{flex:1 1 auto}#cq .btn{padding:4px 10px;font-size:13px}
 #flow,#chatov{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .fl{position:absolute;left:100%;white-space:nowrap;font-size:clamp(16px,3vw,28px);font-weight:700;text-shadow:0 0 4px #000,0 0 2px #000;animation:fl 8s linear forwards}
 @keyframes fl{to{transform:translateX(calc(-100vw - 100%))}}
@@ -114,6 +115,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 let me=null,profiles={},online=[],cur=null,room=null,chC=null,isHost=false,joinMode=null,vols={},chatLog=[],lane=0;
 let cmode=localStorage.getItem("cmode")||"flow";
 const STAMPS=["🩷","🖕","💩","👍","☠️"];let lastStamp=0;
+let colReq=new Set(),colOk=new Set(),colState="idle";
 let stby={on:false,text:localStorage.getItem("stbyText")||"まもなく開始します"},stbyTimer=null,mir=localStorage.getItem("mir")!=="0",mirOn=false;
 let bgm={ctx:null,dest:null,gain:null,mon:null,bus:null,src:null,track:null,timer:null,noise:null,playing:false},bf=[],bcfg={vol:.5,mon:false,sel:"b:calm"};
 const name=id=>profiles[id]?.username||"?",icon=id=>profiles[id]?.icon||"🙂";
@@ -175,7 +177,7 @@ function bindTop(){$("#home").onclick=viewHome;$("#me").onclick=()=>viewAuth("",
 async function leave(){
   if(chC){sb.removeChannel(chC);chC=null}
   if(room){room.disconnect();room=null}
-  clearInterval(stbyTimer);stby.on=false;mirOn=false;bgmShutdown();
+  clearInterval(stbyTimer);stby.on=false;mirOn=false;colReq=new Set();colOk=new Set();colState="idle";bgmShutdown();
   cur=null;isHost=false;joinMode=null;chatLog=[];
 }
 async function viewHome(){
@@ -208,7 +210,7 @@ async function openStream(id){
   if(!s||s.status!=="live"){toast("この配信は終了しています");return viewHome()}
   cur=s;isHost=s.host_id===me.id;
   app.innerHTML=topbar()+`<div class="watch"><div>
-   <div id="player" class="m-${cmode}"><div id="stage"></div><div id="stby"><div class="si"></div><div class="st"></div><div class="sd"><i>●</i><i>●</i><i>●</i></div><div class="sn mu"></div></div><div id="audios"></div><div id="flow"></div><div id="chatov"></div><div id="spk"></div>
+   <div id="player" class="m-${cmode}"><div id="stage"></div><div id="stby"><div class="si"></div><div class="st"></div><div class="sd"><i>●</i><i>●</i><i>●</i></div><div class="sn mu"></div></div><div id="audios"></div><div id="flow"></div><div id="chatov"></div><div id="spk"></div>${isHost?`<div id="cq"></div>`:""}
     <div class="ctl"><select id="cm" aria-label="コメント表示"><option value="flow">流れる</option><option value="chat">チャット</option><option value="off">非表示</option></select><button id="fs" aria-label="全画面">⛶</button></div>
     <div id="stl"></div><div id="stp">${STAMPS.map(e=>`<button type="button" class="sb" data-e="${e}" aria-label="スタンプ ${e}">${e}</button>`).join("")}</div>
     <form class="cbar" id="cf"><input id="ci" maxlength="200" placeholder="コメントを送信" autocomplete="off"><button type="button" class="btn" id="stt" aria-label="スタンプ">🩷</button><button class="btn pri">送信</button></form>
@@ -262,7 +264,7 @@ async function connect(mode,password){
    .on(RoomEvent.LocalTrackPublished,(pub)=>{if(pub.track.kind==="video"){attach(pub.track,pub,r.localParticipant);mirSync()}refresh()})
    .on(RoomEvent.LocalTrackUnpublished,pub=>{pub.track?.detach().forEach(e=>e.remove());refresh()})
    .on(RoomEvent.ParticipantConnected,async p=>{if(!profiles[p.identity])await loadProfiles();if(isHost)sendStby();refresh()})
-   .on(RoomEvent.DataReceived,(pl,p,kind,topic)=>{if(topic==="stamp"){try{const d=JSON.parse(new TextDecoder().decode(pl));if(STAMPS.includes(d.e))floatStamp(d.e)}catch(e){}return}if(topic!=="stby"||!cur||p?.identity!==cur.host_id)return;try{const d=JSON.parse(new TextDecoder().decode(pl));stby.on=!!d.on;stby.text=String(d.text||"").slice(0,60);mirOn=!!d.mir;applyStby();applyMirror()}catch(e){}}).on(RoomEvent.ParticipantDisconnected,refresh)
+   .on(RoomEvent.DataReceived,(pl,p,kind,topic)=>{if(topic==="collab"){onCollab(pl,p);return}if(topic==="stamp"){try{const d=JSON.parse(new TextDecoder().decode(pl));if(STAMPS.includes(d.e))floatStamp(d.e)}catch(e){}return}if(topic!=="stby"||!cur||p?.identity!==cur.host_id)return;try{const d=JSON.parse(new TextDecoder().decode(pl));stby.on=!!d.on;stby.text=String(d.text||"").slice(0,60);mirOn=!!d.mir;colOk=new Set(Array.isArray(d.col)?d.col.slice(0,2).map(String):[]);applyStby();applyMirror();applyCollab()}catch(e){}}).on(RoomEvent.ParticipantDisconnected,refresh)
    .on(RoomEvent.TrackMuted,refresh).on(RoomEvent.TrackUnmuted,refresh)
    .on(RoomEvent.ActiveSpeakersChanged,updSpeaking)
    .on(RoomEvent.Disconnected,()=>{if(room===r&&cur)toast("接続が切れました")});
@@ -278,7 +280,7 @@ async function connect(mode,password){
 const pOf=id=>room&&(id===room.localParticipant.identity?room.localParticipant:room.remoteParticipants.get(id));
 function attach(t,pub,p){
   const el=t.attach();
-  if(t.kind==="video"){el.className=pub.source===Track.Source.ScreenShare?"screen":"cam";el.playsInline=true;if(p)el.dataset.id=p.identity;$("#stage").append(el);applyMirror();updSpeaking()}
+  if(t.kind==="video"){el.className=pub.source===Track.Source.ScreenShare?"screen":"cam";el.playsInline=true;if(p)el.dataset.id=p.identity;$("#stage").append(el);applyMirror();applyCollab();updSpeaking()}
   else $("#audios").append(el);
 }
 function updSpeaking(){
@@ -308,6 +310,7 @@ function updBar(){
   const b=(id,ic,l,on,c="")=>`<button class="rb ${on?"on":""} ${c}" id="${id}"><i>${ic}</i><small>${l}</small></button>`;
   const I={flow:"💬",chat:"📝",off:"🚫"},L={flow:"流れる",chat:"チャット",off:"コメなし"};
   const hh=(isHost?b("tc","📷","カメラ",lp.isCameraEnabled):"")+(isHost||lp.permissions?.canPublish?b("ts","🖥","画面",lp.isScreenShareEnabled):"")+(isHost?b("tf","🔄","切替",false)+b("tr","↔","反転",mir)+b("tw","⏳","待機",stby.on)+b("tb","🎵","BGM",bgm.playing):"")
+    +(isHost?(colOk.size?b("tx","🤝","コラボ終了",true):""):b("tx",colState==="ok"?"📷":colState==="wait"?"⏳":"🤝",colState==="ok"?(lp.isCameraEnabled?"コラボ中":"カメラ開始"):colState==="wait"?"申請中":"コラボ申請",colState!=="idle"))
     +b("tm",lp.isMicrophoneEnabled?"🎙":(isHost?"🔇":"🎤"),lp.isMicrophoneEnabled?"話し中":(isHost?"ミュート":"音声参加"),lp.isMicrophoneEnabled)
     +b("tk",I[cmode],L[cmode],cmode!=="off")+b("te","📞",isHost?"終了":"退出",false,"red");
   bar.innerHTML=hh;
@@ -323,11 +326,18 @@ function updBar(){
       await lp.setScreenShareEnabled(true)
     }
   },lp.isScreenShareEnabled);
-  if($("#tf"))$("#tf").onclick=async()=>{try{const tr=lp.getTrackPublication(Track.Source.Camera)?.videoTrack;if(!tr)return toast("先にカメラをオンにしてください");const st=tr.mediaStreamTrack.getSettings(),fm=st.facingMode==="environment"?"user":"environment",wasPortrait=st.height>st.width;
-      await tr.restartTrack({facingMode:fm,resolution:{width:1280,height:720,frameRate:30}});
+  if($("#tf"))$("#tf").onclick=async()=>{try{const tr=lp.getTrackPublication(Track.Source.Camera)?.videoTrack;if(!tr)return toast("先にカメラをオンにしてください");const st=tr.mediaStreamTrack.getSettings(),fm=st.facingMode==="environment"?"user":"environment",wantP=innerHeight>innerWidth;
+      await tr.restartTrack({facingMode:fm,resolution:camRes(wantP)});
       const ns=tr.mediaStreamTrack.getSettings();
-      if(st.width&&ns.width&&(ns.height>ns.width)!==wasPortrait)await tr.restartTrack({facingMode:fm,resolution:{width:720,height:1280,frameRate:30}});
+      if(ns.width&&ns.height&&(ns.height>ns.width)!==wantP)await tr.restartTrack({facingMode:fm,resolution:camRes(!wantP)});
       mirSync()}catch(e){toast("切替できません: "+e.message)}updBar()};
+  if($("#tx"))$("#tx").onclick=async()=>{try{
+    if(isHost){colEndAll();toast("コラボを終了しました")}
+    else if(colState==="idle"){colSend(cur.host_id,{t:"req"});colState="wait";toast("コラボを申請しました")}
+    else if(colState==="wait"){colSend(cur.host_id,{t:"cancel"});colState="idle"}
+    else if(lp.isCameraEnabled){await lp.setCameraEnabled(false);colSend(cur.host_id,{t:"end"});colState="idle"}
+    else await colStart();
+  }catch(e){toast("使えません: "+e.message)}updBar()};
   if($("#tr"))$("#tr").onclick=()=>{mir=!mir;localStorage.setItem("mir",mir?"1":"0");mirSync();updBar()};
   if($("#tw"))$("#tw").onclick=()=>{stby.on=!stby.on;applyStby();sendStby();updBar()};
   if($("#tb"))$("#tb").onclick=()=>{const h=$("#hp");if(!h)return;const fs=!!document.fullscreenElement;if(fs)document.exitFullscreen?.();h.style.display=(fs||h.style.display==="none")?"block":"none"};
@@ -350,6 +360,65 @@ function sendStamp(e){
   const n=performance.now();if(n-lastStamp<50||!room||room.state!=="connected")return;lastStamp=n;
   room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({e})),{reliable:false,topic:"stamp"}).catch(()=>{});
 }
+/* ===== 2画面コラボ（視聴者の申請→配信者が承認） ===== */
+function colSend(id,o){if(!room||room.state!=="connected"||!id)return;room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(o)),{reliable:true,topic:"collab",destinationIdentities:[id]}).catch(()=>{})}
+function onCollab(pl,p){
+  let d;try{d=JSON.parse(new TextDecoder().decode(pl))}catch(e){return}
+  if(!p||!cur||!d)return;
+  if(isHost){
+    if(d.t==="req"){colReq.add(p.identity);toast(name(p.identity)+"さんがコラボを希望しています")}
+    else if(d.t==="cancel")colReq.delete(p.identity);
+    else if(d.t==="end"){colReq.delete(p.identity);if(colOk.delete(p.identity)){sendStby();applyCollab()}}
+    renderColReq();updBar();
+  }else if(p.identity===cur.host_id){
+    if(d.t==="ok"){colState="ok";toast("コラボが承認されました");colStart()}
+    else if(d.t==="no"){colState="idle";room?.localParticipant.setCameraEnabled(false).catch(()=>{});toast(d.r==="end"?"コラボが終了しました":"コラボは見送られました")}
+    updBar();
+  }
+}
+async function colStart(){try{await room.localParticipant.setCameraEnabled(true)}catch(e){toast("カメラを開始できません（もう一度タップしてください）: "+e.message)}updBar()}
+function colApprove(id){
+  colOk.forEach(o=>{if(o!==id)colSend(o,{t:"no",r:"end"})});
+  colOk=new Set([id]);colReq.delete(id);colSend(id,{t:"ok"});sendStby();applyCollab();renderColReq();updBar();
+}
+function colDeny(id){colReq.delete(id);colSend(id,{t:"no"});renderColReq()}
+function colEndAll(){colOk.forEach(id=>colSend(id,{t:"no",r:"end"}));colOk=new Set();sendStby();applyCollab();updBar()}
+function renderColReq(){
+  const el=$("#cq");if(!el)return;
+  el.innerHTML=[...colReq].map(id=>`<div><span>🤝 ${esc(icon(id))} ${esc(name(id))} がコラボ希望</span><button class="btn pri" data-a="${esc(id)}">承認</button><button class="btn" data-d="${esc(id)}">拒否</button></div>`).join("");
+  el.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>colApprove(b.dataset.a));
+  el.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>colDeny(b.dataset.d));
+}
+/* 配信者と承認済みの人以外のカメラ映像は表示しない */
+function applyCollab(){
+  const me2=room?.localParticipant?.identity;
+  document.querySelectorAll("#stage video.cam").forEach(v=>{const id=v.dataset.id;
+    const ok=!cur||!id||id===cur.host_id||colOk.has(id)||(id===me2&&colState==="ok");
+    v.style.display=ok?"":"none"});
+}
+/* ===== カメラの縦横を端末の向きに追従（外カメ対策） ===== */
+function camRes(p){return p?{width:720,height:1280,aspectRatio:9/16,frameRate:30}:{width:1280,height:720,aspectRatio:16/9,frameRate:30}}
+let fitBusy=false,fitTimer=null;
+async function fitCam(){
+  if(!isHost||!room||fitBusy)return;
+  const tr=room.localParticipant.getTrackPublication(Track.Source.Camera)?.videoTrack,ms=tr?.mediaStreamTrack;
+  if(!ms)return;
+  const s=ms.getSettings();
+  if(!s.width||!s.height||!s.facingMode)return; /* PCのWebカメラは対象外 */
+  const wantP=innerHeight>innerWidth;
+  if((s.height>s.width)===wantP)return;
+  fitBusy=true;
+  try{
+    await tr.restartTrack({facingMode:s.facingMode,resolution:camRes(wantP)});
+    const n=tr.mediaStreamTrack.getSettings();
+    if(n.width&&n.height&&(n.height>n.width)!==wantP)await tr.restartTrack({facingMode:s.facingMode,resolution:camRes(!wantP)});
+  }catch(e){}
+  fitBusy=false;mirSync();
+}
+function fitCamSoon(){clearTimeout(fitTimer);fitTimer=setTimeout(fitCam,500)}
+window.addEventListener("orientationchange",fitCamSoon);
+screen.orientation?.addEventListener?.("change",fitCamSoon);
+window.addEventListener("resize",fitCamSoon);
 /* ===== 左右反転（インカメ） ===== */
 function effMirror(){
   const f=room?.localParticipant.getTrackPublication(Track.Source.Camera)?.videoTrack?.mediaStreamTrack?.getSettings().facingMode;
@@ -367,7 +436,7 @@ function applyStby(){
 }
 function sendStby(){
   if(!room||!isHost||room.state!=="connected")return;
-  room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({on:stby.on,text:stby.text,mir:mirOn})),{reliable:true,topic:"stby"}).catch(()=>{});
+  room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({on:stby.on,text:stby.text,mir:mirOn,col:[...colOk]})),{reliable:true,topic:"stby"}).catch(()=>{});
 }
 /* ===== BGM ===== */
 const mf=m=>440*Math.pow(2,(m-69)/12);
