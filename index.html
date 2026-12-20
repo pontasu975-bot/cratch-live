@@ -45,6 +45,8 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--pri);outli
 #stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4px}
 #stage video{max-width:100%;max-height:100%;min-width:0;object-fit:contain}#stage video{transform:none!important}#stage video.mir{transform:scaleX(-1)!important}#stage video.cam{flex:0 1 25%}#stage video.screen{flex:1 1 75%}
 #stage:not(:has(.screen)) video.cam{flex:1 1 100%}
+/* 横配信の枠（16:9）に映像が1つだけで、映像が縦長でも、引き伸ばし・回転なしで枠いっぱいに中央を切り出して表示（全画面時は対象外） */
+#player[data-land]:not([data-fs]):not(:fullscreen) #stage:not(:has(.screen)) video.cam:only-of-type{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:cover}
 #cq{position:absolute;left:8px;right:8px;top:8px;z-index:6;display:flex;flex-direction:column;gap:6px}#cq div{background:#000c;border:1px solid var(--ln);border-radius:10px;padding:6px 10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}#cq span{flex:1 1 auto}#cq .btn{padding:4px 10px;font-size:13px}
 #xv{position:absolute;left:8px;top:40px;width:min(72%,320px);z-index:5;display:flex;flex-direction:column;gap:6px;pointer-events:none}.xp{background:#000b;border-radius:10px;padding:6px 10px;font-size:13px;pointer-events:auto;word-break:break-word}.xo{display:block;width:100%;text-align:left;margin-top:4px;padding:4px 8px;border-radius:6px;background:#fff2;color:#fff;border:1px solid #fff3}.xo.me{background:var(--pri)}
 #flow,#chatov{position:absolute;inset:0;pointer-events:none;overflow:hidden}
