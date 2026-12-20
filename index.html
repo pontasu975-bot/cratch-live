@@ -129,11 +129,6 @@ html,body{overscroll-behavior-y:none}
 #player[data-fs] #xv,#player:fullscreen #xv{top:calc(40px + var(--ft))!important}
 #player[data-fs] #vplus,#player[data-fs] #fxbtn,#player[data-fs] #nvbtn,#player:fullscreen #vplus,#player:fullscreen #fxbtn,#player:fullscreen #nvbtn{top:calc(48px + var(--ft))!important}
 #player[data-fs] #vpan,#player[data-fs] #fxpan,#player[data-fs] #nvpan,#player:fullscreen #vpan,#player:fullscreen #fxpan,#player:fullscreen #nvpan{top:calc(90px + var(--ft))!important}
-/* 💡ライト・カメラ調整 */
-#player[data-grid]::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:3;background:linear-gradient(to right,transparent calc(33.333% - .5px),#ffffff55 0,#ffffff55 calc(33.333% + .5px),transparent 0,transparent calc(66.666% - .5px),#ffffff55 0,#ffffff55 calc(66.666% + .5px),transparent 0),linear-gradient(to bottom,transparent calc(33.333% - .5px),#ffffff55 0,#ffffff55 calc(33.333% + .5px),transparent 0,transparent calc(66.666% - .5px),#ffffff55 0,#ffffff55 calc(66.666% + .5px),transparent 0)}
-#player[data-fs] #lgbtn,#player:fullscreen #lgbtn{top:calc(48px + var(--ft))!important}
-#player[data-fs] #lgpan,#player:fullscreen #lgpan{top:calc(90px + var(--ft))!important}
-#lgpan{max-height:70%;overflow:auto}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -534,7 +529,6 @@ function cropProc(){
         }
       }catch(e){}
       try{nvApply(cv,ctx)}catch(e){}
-      try{bzApply(cv,ctx)}catch(e){}
       try{fxApply(cv,ctx)}catch(e){}
     }
     if(vid.requestVideoFrameCallback)vid.requestVideoFrameCallback(draw);else timer=setTimeout(draw,33);
@@ -1030,15 +1024,6 @@ function nvApply(cv,ctx){
     ctx.restore();
   }
 }
-/* 簡易美肌：縮小→拡大でぼかしたものを薄く重ねて肌をなめらかにする（全端末で動く方式） */
-let bzLv=+localStorage.getItem("bzLv")||0,bzc=null;
-function bzApply(cv,ctx){
-  if(!(bzLv>0))return;
-  const w=cv.width,h=cv.height,sw=Math.max(8,w>>2),sh=Math.max(8,h>>2);
-  if(!bzc)bzc=document.createElement("canvas");
-  if(bzc.width!==sw||bzc.height!==sh){bzc.width=sw;bzc.height=sh}
-  const b=bzc.getContext("2d");b.imageSmoothingEnabled=true;b.imageSmoothingQuality="high";b.drawImage(cv,0,0,sw,sh);
-  ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";ctx.globalAlpha=Math.min(.7,bzLv/100*.7);ctx.drawImage(bzc,0,0,sw,sh,0,0,w,h);ctx.restore()}
 function nvInit(){const pl=$("#player");if(!pl||$("#nvbtn"))return;
   const b=document.createElement("button");b.id="nvbtn";b.type="button";b.className="btn";b.textContent="🌙";b.setAttribute("aria-label","暗視モード");
   b.style.cssText="position:absolute;right:96px;top:48px;z-index:7;padding:3px 9px;background:#000a;border-radius:50%;font-size:18px";pl.append(b);
@@ -1051,12 +1036,12 @@ function nvInit(){const pl=$("#player");if(!pl||$("#nvbtn"))return;
       d.innerHTML='<b>🌙 暗視モード</b><div class="row" style="margin-top:6px">'+Object.entries(NVN).map(([k,v])=>`<button type="button" class="btn ${nvMode===k?"pri":""}" data-n="${k}">${v}</button>`).join("")+'</div>'
         +'<div class="row" style="margin-top:6px"><span>明るさ</span><input type="range" id="nvk" min="1.2" max="3.5" step=".1" '+sl+'></div>'
         +(ec?'<div class="row" style="margin-top:6px"><span>カメラ露出</span><input type="range" id="nve" min="'+ec.min+'" max="'+ec.max+'" step="'+(ec.step||.1)+'" '+sl+'></div>':"")
-        +'<div class="row" style="margin-top:6px"><button type="button" class="btn" id="nvt">🔦 ライト ON/OFF</button>'+(c.torch?'':'<span class="mu" style="font-size:12px">非対応と表示されていますが試せます</span>')+'</div>'
+        +(c.torch?'<div class="row" style="margin-top:6px"><button type="button" class="btn" id="nvt">🔦 ライト ON/OFF</button></div>':"")
         +'<p class="mu" style="font-size:12px;margin:6px 0 0">暗い場所で映像が見づらいときに使います。明るくしすぎるとザラつきます。ライトと露出は、対応しているカメラ（主にAndroidの背面カメラ）でだけ表示されます。</p>';
       d.querySelectorAll("[data-n]").forEach(x=>x.onclick=()=>{nvMode=x.dataset.n;localStorage.setItem("nvMode",nvMode);draw()});
       const k=$("#nvk");k.value=nvLv;k.oninput=()=>{nvLv=+k.value;localStorage.setItem("nvLv",nvLv)};
       const e=$("#nve");if(e){try{e.value=src().getSettings().exposureCompensation||0}catch(x){}e.oninput=()=>src().applyConstraints({advanced:[{exposureCompensation:+e.value}]}).catch(()=>toast("この端末では露出を変えられません"))}
-      const t=$("#nvt");if(t)t.onclick=async()=>{const want=!nvTorch,tr=src();try{if(!tr)throw new Error("先にカメラをオンにしてください");try{await tr.applyConstraints({advanced:[{torch:want}]})}catch(e1){await tr.applyConstraints({torch:want})}nvTorch=want}catch(e){nvTorch=false;toast("ライトを点けられません: "+(e&&(e.name?e.name+" ":"")+(e.message||e)),7000)}}};
+      const t=$("#nvt");if(t)t.onclick=()=>{nvTorch=!nvTorch;src().applyConstraints({advanced:[{torch:nvTorch}]}).catch(()=>{nvTorch=false;toast("ライトを点けられません")})}};
     draw()}}
 const _bh6=bindHost;bindHost=function(){_bh6();nvInit()};
 
@@ -1464,114 +1449,6 @@ function pipUi(){
 const _dLy=dLy;dLy=function(){_dLy.apply(this,arguments);try{pipUi()}catch(e){console.warn(e)}};
 
 const _os3=openStream;openStream=async function(){const r=await _os3.apply(this,arguments);try{pipInit()}catch(e){console.warn(e)}return r};
-})();
-
-/* ===== 💡ライト・カメラ調整パック（画面ライト／ズーム／美肌／グリッド／マイクレベル／省電力／電池警告） ===== */
-(()=>{
-const G=Object.assign({rb:70,rw:0,rt:14,grid:0},(()=>{try{return JSON.parse(localStorage.getItem("lg"))||{}}catch(e){return{}}})());
-const sv=()=>{try{localStorage.setItem("lg",JSON.stringify(G))}catch(e){}};
-let rl=false,dimEl=null,dimT=null;
-const camT=()=>{const t=room?.localParticipant?.getTrackPublication(Track.Source.Camera)?.videoTrack;return t?.getProcessor?.()?.srcTrack||(t&&rawTrack(t))||null};
-const capOf=()=>{try{return camT()?.getCapabilities?.()||{}}catch(e){return{}}};
-/* ライトON/OFF：加工前のカメラ・配信中のカメラの両方に順番に試す（どちらかで通ればOK） */
-async function torchSet(on){
-  const lp=room?.localParticipant,pub=lp?.getTrackPublication(Track.Source.Camera),t=pub?.videoTrack;
-  if(!t)throw new Error("先にカメラをオンにしてください");
-  const list=[];const a=t.getProcessor?.()?.srcTrack,b=rawTrack(t);if(a)list.push(a);if(b&&b!==a)list.push(b);
-  let err=null;
-  for(const tr of list){
-    try{await tr.applyConstraints({advanced:[{torch:on}]});return true}catch(e){err=e}
-    try{await tr.applyConstraints({torch:on});return true}catch(e){err=e}
-  }
-  throw err||new Error("対応するカメラがありません")}
-const home=()=>document.fullscreenElement||document.webkitFullscreenElement||document.body;
-
-/* 画面ライト（リングライト）：自分の画面の縁を光らせて顔を照らす。配信映像には映らない */
-function rlColor(){const w=G.rw/100,k=.25+.75*G.rb/100;let r=255,g=255,b=255;
-  if(w>0){g-=70*w;b-=150*w}else if(w<0){r+=60*w;g+=25*w}
-  return`rgb(${Math.round(r*k)},${Math.round(g*k)},${Math.round(b*k)})`}
-function rlApply(){
-  let el=document.getElementById("rlight");
-  if(!rl){el?.remove();return}
-  if(!el){el=document.createElement("div");el.id="rlight";el.style.cssText="position:fixed;inset:0;z-index:30;pointer-events:none"}
-  const h=home();if(el.parentNode!==h)h.append(el);
-  const c=rlColor(),half=Math.min(innerWidth,innerHeight)/2;
-  if(G.rt>=98){el.style.background=c;el.style.boxShadow="none"}
-  else{const t=Math.round(half*G.rt/100);el.style.background="none";el.style.boxShadow=`inset 0 0 ${Math.round(t*.6)}px ${t}px ${c}`}}
-["fullscreenchange","webkitfullscreenchange"].forEach(ev=>document.addEventListener(ev,()=>{rlApply();dimHome()}));
-addEventListener("resize",rlApply);
-
-/* 画面を暗くして省電力（配信は続く。タップで戻る） */
-function dimHome(){if(dimEl){const h=home();if(dimEl.parentNode!==h)h.append(dimEl)}}
-function dimOn(){
-  if(dimEl)return;
-  const e=document.createElement("div");e.id="dimsv";
-  e.style.cssText="position:fixed;inset:0;z-index:9000;background:#000;color:#666;display:grid;place-items:center;text-align:center;font-size:15px;line-height:1.9;cursor:pointer";
-  e.innerHTML='<div id="dimtx"></div>';home().append(e);dimEl=e;
-  const upd=()=>{const t=$("#dimtx");if(t)t.innerHTML=`🔴 配信中　${$("#up")?.textContent||""}<br>同接 ${$("#vc")?.textContent||0}　❤ ${lkShown}<br><small>画面をタップすると戻ります</small>`};
-  e.onclick=dimOff;dimT=setInterval(upd,1000);upd()}
-function dimOff(){clearInterval(dimT);dimT=null;dimEl?.remove();dimEl=null}
-
-/* 電池が少なくなったら配信者に知らせる */
-if(navigator.getBattery)navigator.getBattery().then(b=>{
-  let last=101;
-  const chk=()=>{if(!isHost||!cur||b.charging){last=101;return}
-    const p=Math.round(b.level*100);
-    for(const th of[5,10,20]){if(p<=th&&last>th){toast("🔋 バッテリー残り"+p+"%"+(th<=10?"　充電してください":""),8000);break}}
-    last=p};
-  b.addEventListener("levelchange",chk);b.addEventListener("chargingchange",()=>{last=101;chk()});setInterval(chk,30000)}).catch(()=>{});
-
-/* マイクレベル */
-function meter(bar){
-  const mt=room?.localParticipant?.getTrackPublication(Track.Source.Microphone)?.audioTrack;if(!mt)return false;
-  const ac=new (window.AudioContext||window.webkitAudioContext)(),an=ac.createAnalyser();an.fftSize=512;ac.resume?.();
-  ac.createMediaStreamSource(new MediaStream([rawTrack(mt)])).connect(an);const buf=new Uint8Array(an.fftSize);
-  const loop=()=>{if(!bar.isConnected){try{ac.close()}catch(e){}return}
-    an.getByteTimeDomainData(buf);let m=0;for(let i=0;i<buf.length;i++)m=Math.max(m,Math.abs(buf[i]-128));
-    const q=Math.min(100,m/128*150);bar.style.width=q+"%";bar.style.background=q>90?"#eb0400":q>60?"#ffb020":"#00e676";requestAnimationFrame(loop)};
-  loop();return true}
-
-function lgInit(){
-  const pl=$("#player");if(!pl||$("#lgbtn"))return;
-  pl.toggleAttribute("data-grid",!!G.grid);
-  const b=document.createElement("button");b.id="lgbtn";b.type="button";b.className="btn";b.textContent="💡";b.setAttribute("aria-label","ライト・カメラ調整");
-  b.style.cssText="position:absolute;right:140px;top:48px;z-index:7;padding:3px 9px;background:#000a;border-radius:50%;font-size:18px";pl.append(b);
-  document.addEventListener("click",e=>{if(e.target.closest?.("#vplus,#fxbtn,#nvbtn"))$("#lgpan")?.remove()},true);
-  b.onclick=()=>{
-    const old=$("#lgpan");if(old)return old.remove();
-    $("#fxpan")?.remove();$("#vpan")?.remove();$("#nvpan")?.remove();
-    const d=document.createElement("div");d.id="lgpan";d.className="box";
-    d.style.cssText="position:absolute;right:8px;top:90px;z-index:9;width:min(300px,92%);margin:0";pl.append(d);
-    const sl='style="flex:1;padding:0;border:0;background:none;accent-color:var(--pri)"';
-    const rg=(l,id,mn,mx,st,v)=>`<div class="row" style="margin-top:6px"><span style="width:76px">${l}</span><input type="range" id="${id}" min="${mn}" max="${mx}" step="${st}" value="${v}" ${sl}></div>`;
-    const draw=()=>{
-      if(!d.isConnected)return;
-      const c=capOf(),z=c.zoom;let zv=1;try{zv=camT().getSettings().zoom||z?.min||1}catch(e){}
-      d.innerHTML='<b>💡 ライト・カメラ調整</b>'
-       +`<div class="row" style="margin-top:6px"><button type="button" class="btn ${nvTorch?"pri":""}" id="lgt">🔦 背面ライト ${nvTorch?"ON":"OFF"}</button></div>${c.torch?"":'<div class="mu" style="font-size:12px;margin-top:4px">※ 今のカメラは「ライト非対応」と報告しています（前面カメラの可能性）。背面カメラに切り替えて試してください。</div>'}`
-       +'<hr style="border:0;border-top:1px solid var(--ln);margin:8px 0">'
-       +`<div class="row"><button type="button" class="btn ${rl?"pri":""}" id="lgr">◯ 画面ライト ${rl?"ON":"OFF"}</button><span class="mu" style="font-size:12px">画面の縁で顔を照らす（配信には映りません）</span></div>`
-       +rg("明るさ","lgb",0,100,1,G.rb)+rg("色あい","lgw",-100,100,1,G.rw)+rg("太さ","lgh",5,100,1,G.rt)
-       +'<p class="mu" style="font-size:12px;margin:4px 0 0">色あい：左が青白く、右が暖色。太さ最大で画面全体が光ります。より明るくしたいときは端末の画面の明るさも上げてください。</p>'
-       +'<hr style="border:0;border-top:1px solid var(--ln);margin:8px 0">'
-       +(z?rg("ズーム","lgz",z.min,z.max,z.step||.1,zv):"")
-       +rg("美肌","lgs",0,100,1,bzLv)
-       +`<div class="row" style="margin-top:8px"><button type="button" class="btn ${G.grid?"pri":""}" id="lgg">▦ 構図グリッド</button><button type="button" class="btn" id="lgd">🌑 画面を暗く</button></div>`
-       +'<div style="margin-top:8px"><span class="mu" style="font-size:12px">🎙 マイクレベル</span><div style="height:8px;background:var(--p2);border-radius:4px;overflow:hidden;margin-top:2px"><i id="mlb" style="display:block;height:100%;width:0"></i></div><div class="mu" id="mlt" style="font-size:12px"></div></div>'
-       +'<p class="mu" style="font-size:12px;margin:6px 0 0">背面ライトはスマホの仕様で明るさの段階調整ができません。代わりに「画面ライト」を調整してください。</p>';
-      const t=$("#lgt");if(t)t.onclick=async()=>{const want=!nvTorch;try{await torchSet(want);nvTorch=want}catch(e){nvTorch=false;toast("ライトを切り替えられません: "+(e&&(e.name?e.name+" ":"")+(e.message||e)),7000)}draw()};
-      $("#lgr").onclick=()=>{rl=!rl;rlApply();draw()};
-      $("#lgb").oninput=e=>{G.rb=+e.target.value;sv();rlApply()};
-      $("#lgw").oninput=e=>{G.rw=+e.target.value;sv();rlApply()};
-      $("#lgh").oninput=e=>{G.rt=+e.target.value;sv();rlApply()};
-      const zs=$("#lgz");if(zs)zs.oninput=()=>camT()?.applyConstraints({advanced:[{zoom:+zs.value}]}).catch(()=>toast("この端末ではズームできません"));
-      $("#lgs").oninput=e=>{bzLv=+e.target.value;try{localStorage.setItem("bzLv",bzLv)}catch(x){}};
-      $("#lgg").onclick=()=>{G.grid=G.grid?0:1;sv();pl.toggleAttribute("data-grid",!!G.grid);draw()};
-      $("#lgd").onclick=()=>{d.remove();dimOn()};
-      const ok=meter($("#mlb"));$("#mlt").textContent=ok?(room.localParticipant.isMicrophoneEnabled?"":"マイクがミュート中です"):"マイクがオフです"};
-    draw()}}
-const _bh7=bindHost;bindHost=function(){_bh7();lgInit()};
-const _lv5=leave;leave=async function(){rl=false;rlApply();dimOff();return _lv5.apply(this,arguments)};
 })();
 </script><script>
 if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
