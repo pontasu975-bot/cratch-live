@@ -133,6 +133,15 @@ html,body{overscroll-behavior-y:none}
 #player[data-fs] #cbgmp,#player:fullscreen #cbgmp{top:calc(90px + var(--ft))!important}
 /* 配信が横向きのときは、縦向きのスマホでも画面の枠を横長（16:9）にする */
 #player[data-land]:not([data-fs]){aspect-ratio:16/9;width:100%}
+/* 🖼 画面に表示する画像（配信者はドラッグで移動・◢で大きさ・✕で消去） */
+#imgl{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden}
+.imgit{position:absolute;transform:translate(-50%,-50%);user-select:none;-webkit-user-select:none}
+.imgit img{display:block;width:100%;height:auto;pointer-events:none;-webkit-user-drag:none}
+.imgit .ix,.imgit .ir{display:none}
+#imgl[data-h] .imgit{pointer-events:auto;touch-action:none;cursor:grab;outline:1.5px dashed #ffffffb0}
+#imgl[data-h] .imgit .ix,#imgl[data-h] .imgit .ir{display:grid}
+.imgit .ix{position:absolute;top:-13px;right:-13px;width:30px;height:30px;border-radius:50%;background:#e91e63;color:#fff;place-items:center;font-size:15px;cursor:pointer;border:0;padding:0}
+.imgit .ir{position:absolute;bottom:-13px;right:-13px;width:30px;height:30px;border-radius:50%;background:#000c;color:#fff;place-items:center;font-size:14px;cursor:nwse-resize;touch-action:none;font-style:normal}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -968,11 +977,12 @@ async function ysRender(box,q,pick,ao){
 function vplusInit(){const pl=$("#player");if(!pl||$("#vplus"))return;const b=document.createElement("button");b.id="vplus";b.type="button";b.className="btn";b.textContent="＋";b.setAttribute("aria-label","動画を流す");
   b.style.cssText="position:absolute;right:8px;top:48px;z-index:7;padding:3px 11px;background:#000a;border-radius:50%;font-size:20px";pl.append(b);
   b.onclick=()=>{$("#fxpan")?.remove();$("#nvpan")?.remove();const m=$("#vpan");if(m)return m.remove();const d=document.createElement("div");d.id="vpan";d.className="box";d.style.cssText="position:absolute;right:8px;top:90px;z-index:9;width:min(300px,92%);max-height:78%;overflow:auto;margin:0";
-    d.innerHTML='<b>＋ 動画を流す</b><div class="row" style="margin-top:6px"><input id="vu" placeholder="YouTubeのリンク または 検索ワード" style="flex:1"><button type="button" class="btn pri" id="vg">再生/🔍</button></div><div id="ysr"></div><div class="row" style="margin-top:6px"><button type="button" class="btn" id="va" style="flex:1">🎵 音だけ流す（BGM）</button><label class="row" style="gap:4px"><input type="checkbox" id="vlp" style="width:auto" checked> 🔁</label><button type="button" class="btn" id="vpz" aria-label="一時停止/再開">⏯</button></div><div class="row" style="margin-top:6px"><button type="button" class="btn" id="vf" style="flex:1">📁 保存されている動画を選ぶ</button><input type="file" id="vfi" accept="video/*" hidden></div><div class="row" style="margin-top:6px"><span>🔊 音量</span><input type="range" id="vv" min="0" max="1" step=".05" style="flex:1;padding:0;border:0;background:none;accent-color:var(--pri)"><small class="mu" id="vvl" style="min-width:36px;text-align:right"></small></div><div class="row" style="margin-top:6px"><button type="button" class="btn red" id="vs" style="flex:1">■ 動画を止めて戻る</button></div><p class="mu" style="font-size:12px;margin:6px 0 0">動画は配信画面全体に重なります。「音だけ流す」なら画面はそのままで、曲だけ流れます（ヘッドホン推奨）。</p>';
+    d.innerHTML='<b>＋ 動画を流す</b><div class="row" style="margin-top:6px"><input id="vu" placeholder="YouTubeのリンク または 検索ワード" style="flex:1"><button type="button" class="btn pri" id="vg">再生/🔍</button></div><div id="ysr"></div><div class="row" style="margin-top:6px"><button type="button" class="btn" id="va" style="flex:1">🎵 音だけ流す（BGM）</button><label class="row" style="gap:4px"><input type="checkbox" id="vlp" style="width:auto" checked> 🔁</label><button type="button" class="btn" id="vpz" aria-label="一時停止/再開">⏯</button></div><div class="row" style="margin-top:6px"><button type="button" class="btn" id="vf" style="flex:1">📁 保存されている動画を選ぶ</button><input type="file" id="vfi" accept="video/*" hidden></div>'+(isHost?'<div class="row" style="margin-top:6px"><button type="button" class="btn" id="vim" style="flex:1">🖼 画像を画面に表示</button><input type="file" id="vimf" accept="image/*" hidden>'+((X.imgs||[]).length?'<button type="button" class="btn red" id="vimc">🧹 全部消す</button>':'')+'</div>':'')+'<div class="row" style="margin-top:6px"><span>🔊 音量</span><input type="range" id="vv" min="0" max="1" step=".05" style="flex:1;padding:0;border:0;background:none;accent-color:var(--pri)"><small class="mu" id="vvl" style="min-width:36px;text-align:right"></small></div><div class="row" style="margin-top:6px"><button type="button" class="btn red" id="vs" style="flex:1">■ 動画を止めて戻る</button></div><p class="mu" style="font-size:12px;margin:6px 0 0">動画は配信画面全体に重なります。「音だけ流す」なら画面はそのままで、曲だけ流れます（ヘッドホン推奨）。</p>';
     pl.append(d);{const sl=$("#vv");sl.value=vVol;$("#vvl").textContent=Math.round(vVol*100)+"%";sl.oninput=()=>{vVolSet(+sl.value);$("#vvl").textContent=Math.round(sl.value*100)+"%"}}const ypick=(id,au)=>{d.remove();hYt(id,au)};
     const ygo=au=>{const u=$("#vu").value.trim();if(!u)return;if(ytid(u)){d.remove();hYt(u,au)}else ysRender($("#ysr"),u,ypick)};
     $("#vg").onclick=()=>ygo(false);$("#va").onclick=()=>ygo(true);$("#vu").onkeydown=e=>{if(e.key==="Enter")ygo(false)};$("#vlp").checked=vLoop;$("#vlp").onchange=e=>{vLoop=e.target.checked};$("#vpz").onclick=()=>{try{if(vm==="yt"&&ytp){ytp.getPlayerState()===1?ytp.pauseVideo():ytp.playVideo();setTimeout(vSend,300)}}catch(x){}};$("#vf").onclick=()=>$("#vfi").click();
-    $("#vfi").onchange=e=>{const f=e.target.files[0];d.remove();if(f)hFile(f)};$("#vs").onclick=()=>{d.remove();vStop()}}}
+    $("#vfi").onchange=e=>{const f=e.target.files[0];d.remove();if(f)hFile(f)};
+  {const vi=$("#vim");if(vi){vi.onclick=()=>$("#vimf").click();$("#vimf").onchange=e=>{const f=e.target.files[0];d.remove();if(f)imgAdd(f)};const vc=$("#vimc");if(vc)vc.onclick=()=>{d.remove();imgClear()}}}$("#vs").onclick=()=>{d.remove();vStop()}}}
 const _bh2=bindHost;bindHost=function(){_bh2();vplusInit()};
 const _lv2=leave;leave=async function(){try{await vStop()}catch(e){}return _lv2.apply(this,arguments)};
 
@@ -1657,6 +1667,124 @@ function applyOri(){
   else if(!fs)lastLock=null}
 setInterval(()=>{try{applyOri()}catch(e){}},400);
 ["fullscreenchange","webkitfullscreenchange"].forEach(ev=>document.addEventListener(ev,()=>{lastLock=null;try{applyOri()}catch(e){}}));
+})();
+
+/* ===== 画面に画像を表示（配信者が位置・大きさを自由に調整／✕で消去）===== */
+(()=>{
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const IMGS=new Map(),buf=new Map(),reqAt=new Map();let iHook=null,ls=0;
+const okId=i=>/^[a-z0-9]{4,16}$/.test(String(i));
+const push=f=>{const n=Date.now();if(f||n-ls>100){ls=n;sendStby()}};
+const meta=id=>(X.imgs||[]).find(m=>m.id===id);
+
+/* 画像を縮小して軽くする（通信で送れるサイズ ≒110KB以下） */
+async function prep(file){
+  if(!/^image\//.test(file.type))throw new Error("画像ファイルを選んでください");
+  let src;try{src=await createImageBitmap(file)}catch(e){src=await new Promise((ok,ng)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ng(new Error("この画像は読み込めません"));i.src=URL.createObjectURL(file)})}
+  const sw=src.width||src.naturalWidth,sh=src.height||src.naturalHeight;let sc=Math.min(1,1024/Math.max(sw,sh));
+  for(let k=0;k<6;k++){
+    const w=Math.max(1,Math.round(sw*sc)),h=Math.max(1,Math.round(sh*sc)),cv=document.createElement("canvas");cv.width=w;cv.height=h;cv.getContext("2d").drawImage(src,0,0,w,h);
+    for(const[type,q]of[["image/webp",.85],["image/webp",.7],["image/jpeg",.8],["image/jpeg",.6]]){
+      const b=await new Promise(r=>cv.toBlob(r,type,q));
+      if(b&&b.type===type&&b.size<=110*1024){const url=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(b)});return{url,a:w/h}}}
+    sc*=.75}
+  throw new Error("画像が大きすぎます")}
+
+async function imgSend(id,to){
+  const url=IMGS.get(id);if(!url||!room||room.state!=="connected")return;
+  const n=Math.ceil(url.length/9000);
+  for(let i=0;i<n;i++){
+    const op={reliable:true,topic:"img"};if(to)op.destinationIdentities=to;
+    await room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({k:"c",id,i,n,d:url.slice(i*9000,(i+1)*9000)})),op).catch(()=>{})}}
+
+window.imgAdd=async function(file){
+  if(!isHost)return;
+  if((X.imgs||[]).length>=4)return toast("画像は4枚までです。消してから追加してください");
+  try{
+    toast("画像を準備中…",1500);const d=await prep(file),id=Math.random().toString(36).slice(2,10);
+    IMGS.set(id,d.url);(X.imgs=X.imgs||[]).push({id,x:50,y:50,w:d.a>=1?40:25});
+    imgRender();await imgSend(id);sendStby();
+    toast("画像を表示しました。ドラッグで移動／◢で大きさ／✕で消せます",6000)}
+  catch(e){toast("画像を表示できません: "+(e.message||e))}};
+function imgDel(id){X.imgs=(X.imgs||[]).filter(m=>m.id!==id);IMGS.delete(id);imgRender();sendStby()}
+window.imgClear=function(){X.imgs=[];IMGS.clear();imgRender();sendStby();toast("画像を消しました")};
+
+function imgRender(){
+  const pl=$("#player");if(!pl)return;
+  let L=$("#imgl");if(!L){L=document.createElement("div");L.id="imgl";pl.append(L)}
+  L.toggleAttribute("data-h",!!isHost);
+  const list=(X.imgs||[]).filter(m=>IMGS.has(m.id)),keep=new Set(list.map(m=>m.id));
+  [...L.children].forEach(c=>{if(!keep.has(c.dataset.id))c.remove()});
+  list.forEach(m=>{
+    let it=[...L.children].find(c=>c.dataset.id===m.id);
+    if(!it){
+      it=document.createElement("div");it.className="imgit";it.dataset.id=m.id;
+      it.innerHTML='<img alt="" draggable="false"><button type="button" class="ix" aria-label="消す">✕</button><i class="ir" aria-label="大きさ">◢</i>';
+      it.querySelector("img").src=IMGS.get(m.id);
+      const x=it.querySelector(".ix");x.onpointerdown=e=>e.stopPropagation();x.onclick=()=>imgDel(m.id);
+      L.append(it)}
+    it.style.left=m.x+"%";it.style.top=m.y+"%";it.style.width=m.w+"%"})}
+
+/* 受信（視聴者：画像データの受け取り／配信者：再送リクエストへの応答） */
+function imgOn(pl,p,kind,topic){
+  if(topic!=="img"||!cur)return;let d;try{d=JSON.parse(new TextDecoder().decode(pl))}catch(e){return}
+  if(isHost){if(d.k==="req"&&okId(d.id)&&IMGS.has(d.id)&&meta(d.id)&&p?.identity)imgSend(d.id,[p.identity]);return}
+  if(p?.identity!==cur.host_id||d.k!=="c")return;
+  const id=String(d.id||"");if(!okId(id)||IMGS.has(id))return;
+  const n=+d.n,i=+d.i;if(!(n>0&&n<=40&&i>=0&&i<n&&typeof d.d==="string"&&d.d.length<=9500))return;
+  let a=buf.get(id);if(!a||a.n!==n){a={n,parts:new Array(n)};buf.set(id,a)}
+  a.parts[i]=d.d;
+  if(a.parts.every(x=>typeof x==="string")){buf.delete(id);const u=a.parts.join("");
+    if(/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(u)){IMGS.set(id,u);imgRender()}}}
+function reqMissing(){
+  if(isHost||!room||!cur||room.state!=="connected")return;
+  for(const m of X.imgs||[]){if(IMGS.has(m.id)||Date.now()-(reqAt.get(m.id)||0)<4000)continue;reqAt.set(m.id,Date.now());
+    room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({k:"req",id:m.id})),{reliable:true,topic:"img",destinationIdentities:[cur.host_id]}).catch(()=>{})}}
+
+/* 視聴者：配信者の画像設定を受け取る */
+const _ax5=applyX;applyX=function(x){
+  _ax5.apply(this,arguments);
+  if(!x)return;
+  X.imgs=(Array.isArray(x.imgs)?x.imgs:[]).filter(m=>m&&okId(m.id)&&isFinite(+m.x)&&isFinite(+m.y)&&isFinite(+m.w)).slice(0,4).map(m=>({id:String(m.id),x:clamp(+m.x,0,100),y:clamp(+m.y,0,100),w:clamp(+m.w,5,100)}));
+  [...IMGS.keys()].forEach(k=>{if(!X.imgs.some(m=>m.id===k))IMGS.delete(k)});
+  imgRender();reqMissing()};
+
+/* 配信者：ドラッグ移動・◢で拡大縮小・ピンチ・ホイール */
+function imgInit(){
+  const pl=$("#player");if(!pl||pl.dataset.imgInit)return;pl.dataset.imgInit="1";
+  if(!isHost)return;
+  const ptrs=new Map();let g=null;
+  pl.addEventListener("pointerdown",e=>{
+    const it=e.target.closest&&e.target.closest(".imgit");if(!it||!isHost)return;
+    const m=meta(it.dataset.id);if(!m)return;
+    ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    try{it.setPointerCapture(e.pointerId)}catch(_){}
+    const r=pl.getBoundingClientRect();
+    if(ptrs.size>=2&&g){g.d0=0;g.pinch=true}
+    else g={id:m.id,mode:e.target.closest(".ir")?"rs":"mv",ox:e.clientX-(r.left+m.x/100*r.width),oy:e.clientY-(r.top+m.y/100*r.height),sx:e.clientX,sy:e.clientY,moved:false,d0:0,w0:m.w,pinch:false};
+    e.preventDefault()});
+  pl.addEventListener("pointermove",e=>{
+    if(!g||!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    const m=meta(g.id);if(!m)return;const r=pl.getBoundingClientRect();
+    if(ptrs.size>=2){const[a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(!g.d0){g.d0=d;g.w0=m.w}if(g.d0>0)m.w=clamp(g.w0*d/g.d0,5,100);g.moved=true}
+    else if(g.pinch)return;
+    else if(g.mode==="rs"){m.w=clamp(2*(e.clientX-(r.left+m.x/100*r.width))/r.width*100,5,100);g.moved=true}
+    else{if(!g.moved&&Math.hypot(e.clientX-g.sx,e.clientY-g.sy)<4)return;g.moved=true;
+      m.x=clamp((e.clientX-g.ox-r.left)/r.width*100,0,100);m.y=clamp((e.clientY-g.oy-r.top)/r.height*100,0,100)}
+    imgRender();push(false)});
+  const end=e=>{
+    if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
+    if(ptrs.size===0&&g){const mv=g.moved;g=null;if(mv){e.stopPropagation();push(true)}}};
+  pl.addEventListener("pointerup",end,true);pl.addEventListener("pointercancel",end,true);
+  pl.addEventListener("wheel",e=>{
+    const it=e.target.closest&&e.target.closest(".imgit");if(!it)return;const m=meta(it.dataset.id);if(!m)return;
+    e.preventDefault();m.w=clamp(m.w+(e.deltaY<0?3:-3),5,100);imgRender();push(true)},{passive:false})}
+
+const _os4=openStream;openStream=async function(){const r=await _os4.apply(this,arguments);try{imgInit();imgRender()}catch(e){console.warn(e)}return r};
+const _lv6=leave;leave=async function(){IMGS.clear();buf.clear();reqAt.clear();return _lv6.apply(this,arguments)};
+setInterval(()=>{
+  if(room&&room!==iHook){iHook=room;room.on(RoomEvent.DataReceived,imgOn)}
+  try{if(cur&&(X.imgs||[]).length){imgRender();reqMissing()}}catch(e){}},700);
 })();
 </script><script>
 if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
