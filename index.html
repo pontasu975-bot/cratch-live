@@ -154,7 +154,7 @@ async function boot(){
   if(!p)return viewAuth();
   me=p;
   await loadProfiles();
-  startPresence();watchStreams();viewHome();
+  if(window.__su!==me.id){if(window.__su)await sb.removeAllChannels();window.__su=me.id;startPresence();watchStreams()}viewHome();
 }
 const ICONS=["😀","😎","🐱","🐶","🦊","🐼","🐸","🐧","🦄","🌸","🔥","⭐","🎮","🍙","🚀","👻"];
 function viewAuth(msg="",edit=false){
