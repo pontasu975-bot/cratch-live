@@ -112,6 +112,9 @@ table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-top:1px soli
 #cqm{position:fixed;left:12px;right:12px;top:calc(64px + env(safe-area-inset-top));z-index:90;background:var(--p1);border:1px solid var(--ln);border-radius:12px;padding:12px;box-shadow:0 8px 30px #000a;max-height:60vh;overflow:auto}#cqm .r{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--ln)}#cqm .r span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .inst{position:fixed;left:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:98;display:flex;gap:6px;align-items:center;background:var(--p2);border:1px solid var(--pri);border-radius:999px;padding:4px 6px 4px 14px;box-shadow:0 4px 18px #000a}.inst .btn{padding:6px 12px}.inst .x{background:none;padding:6px 8px;color:var(--mu)}
 html,body{overscroll-behavior-y:none}
+#vlay.vaudio{inset:auto!important;left:8px!important;bottom:100px!important;width:auto!important;height:auto!important;background:transparent!important;pointer-events:none;z-index:6}
+#vlay.vaudio iframe,#vlay.vaudio #vyt{position:fixed!important;left:-9999px!important;top:0!important;width:200px!important;height:200px!important}
+#vlay.vaudio #vtap{position:static!important;pointer-events:auto}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -690,6 +693,7 @@ function hostPanel(){
   <h3>🎵 BGM（ループ再生・視聴者にも聞こえます）</h3>
   <div class="row"><select id="bs" style="flex:1;min-width:160px"></select><button class="btn pri" id="bp">▶ 再生</button></div>
   <div class="row"><input type="file" id="bf" accept="audio/*" style="flex:1"></div>
+  <div class="row"><input id="byt" placeholder="YouTubeのリンクで音だけ流す" style="flex:1;min-width:150px"><button class="btn pri" id="byg">▶ 再生</button><button class="btn" id="byp" aria-label="一時停止/再開">⏯</button><button class="btn red" id="bys" aria-label="停止">■</button></div>
   <div class="row"><span class="mu">音量</span><input type="range" id="bv" min="0" max="1" step=".05" value="${bcfg.vol}" style="flex:1"></div>
   <label class="mu row"><input type="checkbox" id="bm" style="width:auto" ${bcfg.mon?"checked":""}> 自分にも聞こえるようにする（ヘッドホン推奨）</label>
   <hr><h3>⏳ 待機画面のメッセージ</h3>
@@ -830,20 +834,20 @@ addEventListener("touchcancel",reset)})();
 
 /* ===== ＋動画（YouTube / 保存動画）追加モジュール：既存機能には触れない ===== */
 let vVol=(()=>{const x=parseFloat(localStorage.getItem("vvol"));return isNaN(x)?1:Math.min(1,Math.max(0,x))})(),vg=null,vctx=null;
-let vm=null,ytp=null,ytId=null,ytRdy=false,ytLast=null,ytPm=null,fileUrl=null,vpubs=[],vLast=0,vOff=0,vHook=null;
+let vAu=false,vLoop=true,vm=null,ytp=null,ytId=null,ytRdy=false,ytLast=null,ytPm=null,fileUrl=null,vpubs=[],vLast=0,vOff=0,vHook=null;
 const ytid=u=>{u=String(u).trim();const m=u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/|v\/))([\w-]{11})/);return m?m[1]:(/^[\w-]{11}$/.test(u)?u:null)};
 function ytLoad(){if(window.YT?.Player)return Promise.resolve();return ytPm||(ytPm=new Promise((ok,ng)=>{const pv=window.onYouTubeIframeAPIReady;window.onYouTubeIframeAPIReady=()=>{pv?.();ok()};const e=document.createElement("script");e.src="https://www.youtube.com/iframe_api";e.onerror=()=>{ytPm=null;ng(new Error("YouTubeを読み込めません"))};document.head.append(e)}))}
 function vlay(){let L=$("#vlay");if(!L){const st=$("#stage");if(!st)return null;L=document.createElement("div");L.id="vlay";L.style.cssText="position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#000";st.after(L)}return L}
-function vClear(){try{vctx?.close()}catch(e){}vctx=null;vg=null;try{ytp?.destroy()}catch(e){}ytp=null;ytRdy=false;ytId=null;ytLast=null;vm=null;if(fileUrl){URL.revokeObjectURL(fileUrl);fileUrl=null}const L=$("#vlay");if(L){L.innerHTML="";L.style.display="none"}}
+function vClear(){try{vctx?.close()}catch(e){}vctx=null;vg=null;try{ytp?.destroy()}catch(e){}ytp=null;ytRdy=false;ytId=null;ytLast=null;vm=null;if(fileUrl){URL.revokeObjectURL(fileUrl);fileUrl=null}const L=$("#vlay");if(L){L.innerHTML="";L.style.display="none";L.classList.remove("vaudio")}vAu=false}
 async function vStop(){const had=vm||vpubs.length;for(const p of vpubs){try{await room?.localParticipant.unpublishTrack(p.track,true)}catch(e){}}vpubs=[];vClear();if(isHost&&had){vOff=3;vSend()}}
 function vSend(){if(!isHost||!room||room.state!=="connected")return;let o=null;
-  if(vm==="yt"&&ytRdy)try{o={k:"yt",id:ytId,pos:ytp.getCurrentTime()||0,play:ytp.getPlayerState()===1,vol:vVol}}catch(e){}
+  if(vm==="yt"&&ytRdy)try{o={k:"yt",id:ytId,pos:ytp.getCurrentTime()||0,play:ytp.getPlayerState()===1,vol:vVol,a:vAu?1:0}}catch(e){}
   else if(!vm&&vOff>0){o={k:"off"};vOff--}
   if(o)room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(o)),{reliable:true,topic:"vid"}).catch(()=>{})}
 function vVolSet(v){vVol=v;localStorage.setItem("vvol",v);if(vg)vg.gain.value=v;try{if(ytp&&ytRdy)ytp.setVolume(Math.round(v*100))}catch(e){}vSend()}
-async function hYt(url){const id=ytid(url);if(!id)return toast("YouTubeのリンクを読み取れません");
-  try{await vStop();vm="yt";ytId=id;const L=vlay();L.style.display="flex";L.innerHTML='<div id="vyt" style="width:100%;height:100%"></div>';await ytLoad();
-    ytp=new YT.Player("vyt",{videoId:id,playerVars:{autoplay:1,playsinline:1,controls:1,rel:0,modestbranding:1},events:{onReady:e=>{ytRdy=true;try{e.target.setVolume(Math.round(vVol*100));e.target.playVideo()}catch(x){}vSend()}}})}
+async function hYt(url,au){const id=ytid(url);if(!id)return toast("YouTubeのリンクを読み取れません");
+  try{await vStop();vm="yt";ytId=id;vAu=!!au;const L=vlay();L.classList.toggle("vaudio",vAu);L.style.display="flex";L.innerHTML='<div id="vyt" style="width:100%;height:100%"></div>';await ytLoad();
+    ytp=new YT.Player("vyt",{videoId:id,playerVars:{autoplay:1,playsinline:1,controls:1,rel:0,modestbranding:1},events:{onStateChange:e=>{if(e.data===0&&vAu&&vLoop)try{e.target.seekTo(0);e.target.playVideo()}catch(x){}},onError:()=>{toast("この動画は埋め込み再生できません（別の動画を試してください）");vStop()},onReady:e=>{ytRdy=true;try{e.target.setVolume(Math.round(vVol*100));e.target.playVideo()}catch(x){}if(vAu)setTimeout(()=>{try{toast("🎵 再生中: "+e.target.getVideoData().title)}catch(x){}},1500);vSend()}}})}
   catch(e){toast("動画を流せません: "+(e.message||e));vClear()}}
 async function hFile(f){if(!room||room.state!=="connected")return toast("接続中ではありません");
   try{await vStop();vm="file";const L=vlay();L.style.display="flex";const v=document.createElement("video");v.controls=true;v.playsInline=true;v.style.cssText="max-width:100%;max-height:100%";
@@ -866,12 +870,12 @@ function vTapUi(){const b=$("#vtap");if(!b)return;let st=-1;try{st=ytp.getPlayer
 function vSync(d){ytLast=d;try{if(d.vol!=null)ytp.setVolume(Math.round(d.vol*100));const pl=ytp.getPlayerState()===1,tg=(d.pos||0)+(d.play?.4:0);
   if(Math.abs(ytp.getCurrentTime()-tg)>2.5)ytp.seekTo(tg,true);if(d.play&&!pl)ytp.playVideo();if(!d.play&&pl)ytp.pauseVideo()}catch(e){}vTapUi()}
 async function vYt(d){const L=vlay();if(!L)return;
-  if(vm!=="yt"||ytId!==d.id){vClear();vm="yt";ytId=d.id;ytLast=d;L.style.display="flex";
+  if(vm!=="yt"||ytId!==d.id){vClear();vm="yt";ytId=d.id;ytLast=d;L.style.display="flex";L.classList.toggle("vaudio",!!d.a);
     L.innerHTML='<div id="vyt" style="width:100%;height:100%;pointer-events:none"></div><button type="button" class="btn pri" id="vtap" style="position:absolute;display:none">🔊 タップで再生</button>';
     try{await ytLoad()}catch(e){return toast(e.message)}
     ytp=new YT.Player("vyt",{videoId:d.id,playerVars:{autoplay:1,playsinline:1,controls:0,rel:0,modestbranding:1,disablekb:1,start:Math.floor(d.pos||0)},events:{onReady:()=>{ytRdy=true;vSync(ytLast)},onStateChange:vTapUi}});
     $("#vtap").onclick=()=>{try{ytp.playVideo()}catch(e){}$("#vtap").style.display="none"};return}
-  if(ytRdy)vSync(d)}
+  L.classList.toggle("vaudio",!!d.a);if(ytRdy)vSync(d)}
 function vOn(pl,p,kind,topic){if(topic!=="vid"||!cur||isHost||p?.identity!==cur.host_id)return;let d;try{d=JSON.parse(new TextDecoder().decode(pl))}catch(e){return}
   vLast=Date.now();if(d.k==="off")vClear();else if(d.k==="yt")vYt(d)}
 setInterval(()=>{if(!room)return;if(room!==vHook){vHook=room;room.on(RoomEvent.DataReceived,vOn)}
@@ -880,8 +884,8 @@ setInterval(()=>{if(!room)return;if(room!==vHook){vHook=room;room.on(RoomEvent.D
 function vplusInit(){const pl=$("#player");if(!pl||$("#vplus"))return;const b=document.createElement("button");b.id="vplus";b.type="button";b.className="btn";b.textContent="＋";b.setAttribute("aria-label","動画を流す");
   b.style.cssText="position:absolute;right:8px;top:48px;z-index:7;padding:3px 11px;background:#000a;border-radius:50%;font-size:20px";pl.append(b);
   b.onclick=()=>{$("#fxpan")?.remove();const m=$("#vpan");if(m)return m.remove();const d=document.createElement("div");d.id="vpan";d.className="box";d.style.cssText="position:absolute;right:8px;top:90px;z-index:9;width:min(300px,92%);margin:0";
-    d.innerHTML='<b>＋ 動画を流す</b><div class="row" style="margin-top:6px"><input id="vu" placeholder="YouTubeのリンク" style="flex:1"><button type="button" class="btn pri" id="vg">再生</button></div><div class="row" style="margin-top:6px"><button type="button" class="btn" id="vf" style="flex:1">📁 保存されている動画を選ぶ</button><input type="file" id="vfi" accept="video/*" hidden></div><div class="row" style="margin-top:6px"><span>🔊 音量</span><input type="range" id="vv" min="0" max="1" step=".05" style="flex:1;padding:0;border:0;background:none;accent-color:var(--pri)"><small class="mu" id="vvl" style="min-width:36px;text-align:right"></small></div><div class="row" style="margin-top:6px"><button type="button" class="btn red" id="vs" style="flex:1">■ 動画を止めて戻る</button></div><p class="mu" style="font-size:12px;margin:6px 0 0">動画は配信画面全体に重なります。</p>';
-    pl.append(d);{const sl=$("#vv");sl.value=vVol;$("#vvl").textContent=Math.round(vVol*100)+"%";sl.oninput=()=>{vVolSet(+sl.value);$("#vvl").textContent=Math.round(sl.value*100)+"%"}}$("#vg").onclick=()=>{const u=$("#vu").value;d.remove();hYt(u)};$("#vf").onclick=()=>$("#vfi").click();
+    d.innerHTML='<b>＋ 動画を流す</b><div class="row" style="margin-top:6px"><input id="vu" placeholder="YouTubeのリンク" style="flex:1"><button type="button" class="btn pri" id="vg">再生</button></div><div class="row" style="margin-top:6px"><button type="button" class="btn" id="va" style="flex:1">🎵 音だけ流す（BGM）</button><label class="row" style="gap:4px"><input type="checkbox" id="vlp" style="width:auto" checked> 🔁</label><button type="button" class="btn" id="vpz" aria-label="一時停止/再開">⏯</button></div><div class="row" style="margin-top:6px"><button type="button" class="btn" id="vf" style="flex:1">📁 保存されている動画を選ぶ</button><input type="file" id="vfi" accept="video/*" hidden></div><div class="row" style="margin-top:6px"><span>🔊 音量</span><input type="range" id="vv" min="0" max="1" step=".05" style="flex:1;padding:0;border:0;background:none;accent-color:var(--pri)"><small class="mu" id="vvl" style="min-width:36px;text-align:right"></small></div><div class="row" style="margin-top:6px"><button type="button" class="btn red" id="vs" style="flex:1">■ 動画を止めて戻る</button></div><p class="mu" style="font-size:12px;margin:6px 0 0">動画は配信画面全体に重なります。「音だけ流す」なら画面はそのままで、曲だけ流れます（ヘッドホン推奨）。</p>';
+    pl.append(d);{const sl=$("#vv");sl.value=vVol;$("#vvl").textContent=Math.round(vVol*100)+"%";sl.oninput=()=>{vVolSet(+sl.value);$("#vvl").textContent=Math.round(sl.value*100)+"%"}}$("#vg").onclick=()=>{const u=$("#vu").value;d.remove();hYt(u)};$("#va").onclick=()=>{const u=$("#vu").value;d.remove();hYt(u,true)};$("#vlp").checked=vLoop;$("#vlp").onchange=e=>{vLoop=e.target.checked};$("#vpz").onclick=()=>{try{if(vm==="yt"&&ytp){ytp.getPlayerState()===1?ytp.pauseVideo():ytp.playVideo();setTimeout(vSend,300)}}catch(x){}};$("#vf").onclick=()=>$("#vfi").click();
     $("#vfi").onchange=e=>{const f=e.target.files[0];d.remove();if(f)hFile(f)};$("#vs").onclick=()=>{d.remove();vStop()}}}
 const _bh2=bindHost;bindHost=function(){_bh2();vplusInit()};
 const _lv2=leave;leave=async function(){try{await vStop()}catch(e){}return _lv2.apply(this,arguments)};
@@ -1185,6 +1189,7 @@ function hostHtml(){return `<div class="box" id="zhost" style="margin-top:10px">
 <details><summary>⏱ カウントダウンタイマー（視聴者にも表示）</summary><div class="row" style="margin-top:6px"><input id="ztmin" type="number" min="1" max="180" value="5" style="width:80px"><span>分</span><input id="ztlb" maxlength="30" placeholder="ラベル（例: 休憩）" style="flex:1"></div><div class="row"><button type="button" class="btn pri" id="ztgo">開始</button><button type="button" class="btn" id="ztst">停止</button></div></details>
 <details><summary>✏ 配信タイトルを変更（視聴者にも反映）</summary><div class="row" style="margin-top:6px"><input id="zttl" maxlength="100" style="flex:1"><button type="button" class="btn pri" id="zttg">変更</button></div></details></div>`}
 function hostBind(){
+  if($("#byg")){$("#byg").onclick=()=>{const u=$("#byt").value.trim();if(u)hYt(u,true)};$("#byp").onclick=()=>{try{if(vm==="yt"&&ytp){ytp.getPlayerState()===1?ytp.pauseVideo():ytp.playVideo();setTimeout(vSend,300)}}catch(e){}};$("#bys").onclick=()=>{if(vm==="yt")vStop()}}
   const ti=$("#zttl");if(ti)ti.value=cur.title;
   $("#ztgo").onclick=()=>{const m=Math.max(1,Math.min(180,+$("#ztmin").value||0));X.tm={e:Date.now()+m*60000,l:$("#ztlb").value.trim().slice(0,30)};sendStby();renderTimer();toast("タイマーを開始しました（"+m+"分）")};
   $("#ztst").onclick=()=>{X.tm=null;sendStby();renderTimer()};
