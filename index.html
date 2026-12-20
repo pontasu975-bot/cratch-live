@@ -53,6 +53,7 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--pri);outli
 @media(prefers-reduced-motion:reduce){.fl{animation-duration:14s}}
 #chatov{display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:8px 8px 96px;gap:3px}
 #chatov div{background:#000a;padding:2px 8px;border-radius:5px;max-width:min(80%,420px);word-break:break-word;font-size:13px}#chatov b{color:#ff9ccb;margin-right:6px}
+#chatov{overflow-y:auto;justify-content:flex-start;scrollbar-width:none;overscroll-behavior:contain;-webkit-mask-image:linear-gradient(transparent 0,#000 14%);mask-image:linear-gradient(transparent 0,#000 14%)}#chatov::-webkit-scrollbar{display:none}#chatov>div{flex:none;pointer-events:auto;touch-action:pan-y}#chatov>div:first-child{margin-top:auto}
 .m-flow #chatov,.m-chat #flow,.m-off #flow,.m-off #chatov{display:none}
 .ctl{position:absolute;right:8px;top:8px;display:flex;gap:6px;z-index:5}.ctl select,.ctl button{width:auto;background:#000a;padding:5px 8px;border:0;border-radius:6px;cursor:pointer}
 .cbar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:6px;padding:8px;background:linear-gradient(transparent,#000c);z-index:5}
@@ -281,7 +282,7 @@ async function openStream(id){
    <aside><h3>音声参加者</h3><label class="mu row" style="font-size:12px;margin-bottom:6px"><input type="checkbox" id="nsw" style="width:auto"> 🎙 ノイズ除去（自分のマイク）</label><div id="parts"></div><h3>オンライン</h3><div id="online"></div></aside></div>`;
   bindTop();renderOnline();
   $("#cm").value=cmode;
-  $("#cm").onchange=e=>{cmode=e.target.value;localStorage.setItem("cmode",cmode);$("#player").className="m-"+cmode;$("#flow").innerHTML=""};
+  $("#cm").onchange=e=>{cmode=e.target.value;localStorage.setItem("cmode",cmode);$("#player").className="m-"+cmode;$("#flow").innerHTML="";setTimeout(()=>{const c=$("#chatov");if(c)c.scrollTop=c.scrollHeight},0)};
   $("#fs").onclick=()=>document.fullscreenElement?document.exitFullscreen():$("#player").requestFullscreen?.()||$("#player").webkitRequestFullscreen?.();
   $("#cf").onsubmit=async e=>{e.preventDefault();const body=$("#ci").value.trim();if(!body)return;if(X.bn.includes(me.id))return toast("コメントできません");if(!isHost&&X.slow&&Date.now()-lastCm<X.slow*1e3)return toast("スローモード中："+X.slow+"秒に1回です");lastCm=Date.now();$("#ci").value="";
     const {error}=await sb.from("comments").insert({stream_id:cur.id,body});if(error)toast("送信できません")};
@@ -303,11 +304,11 @@ function askPw(mode,bad){
 }
 async function startComments(){
   if(chC){sb.removeChannel(chC);chC=null}
-  const {data}=await sb.from("comments").select("*").eq("stream_id",cur.id).order("id",{ascending:false}).limit(8);
+  const {data}=await sb.from("comments").select("*").eq("stream_id",cur.id).order("id",{ascending:false}).limit(100);
   chatLog=(data||[]).reverse();renderChat();
   chC=sb.channel("c:"+cur.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"comments",filter:"stream_id=eq."+cur.id},async p=>{
     if(!profiles[p.new.user_id])await loadProfiles();
-    if(X.bn.includes(p.new.user_id)||X.ng.some(w=>w&&String(p.new.body).includes(w)))return;chatLog.push(p.new);chatLog=chatLog.slice(-8);renderChat();flowC(p.new);
+    if(X.bn.includes(p.new.user_id)||X.ng.some(w=>w&&String(p.new.body).includes(w)))return;chatLog.push(p.new);chatLog=chatLog.slice(-150);renderChat();flowC(p.new);
   }).on("broadcast",{event:"stamp"},m=>{const d=m.payload;if(d&&d.u!==me?.id&&STAMPS.includes(d.e))stampOnce(d.i,d.e)}).on("broadcast",{event:"d"},m=>{
     const d=m.payload;if(!d||!d.o||d.u===me?.id||(d.to&&d.to!==me?.id)||!cur)return;
     const p={identity:d.u},o=d.o;
@@ -317,7 +318,11 @@ async function startComments(){
     }else if(d.t==="ev"&&(o.t==="lk"||(o.t==="vote"&&isHost)))onEv(o,p);
   }).subscribe();
 }
-function renderChat(){const el=$("#chatov");if(el)el.innerHTML=chatLog.map(c=>`<div><b>${ico(icon(c.user_id))} ${esc(name(c.user_id))}</b>${esc(c.body)}</div>`).join("")}
+function renderChat(){const el=$("#chatov");if(!el)return;
+  /* 指でスクロールして過去のコメントを見られる。下端にいる時だけ新着に追従する */
+  const first=!el.dataset.r,near=first||el.scrollHeight-el.scrollTop-el.clientHeight<48,top=el.scrollTop;el.dataset.r="1";
+  el.innerHTML=chatLog.map(c=>`<div><b>${ico(icon(c.user_id))} ${esc(name(c.user_id))}</b>${esc(c.body)}</div>`).join("");
+  el.scrollTop=near?el.scrollHeight:top}
 function flowC(c){
   if(cmode!=="flow"||document.hidden)return;
   const el=document.createElement("span");el.className="fl";el.textContent=c.body;
@@ -337,7 +342,7 @@ async function connect(mode,password){
    .on(RoomEvent.TrackUnsubscribed,t=>{t.detach().forEach(e=>e.remove());refresh()})
    .on(RoomEvent.LocalTrackPublished,(pub)=>{if(pub.track.kind==="video"){attach(pub.track,pub,r.localParticipant);mirSync();if((isHost||colState==="ok")&&pub.source===Track.Source.Camera&&pub.trackName!=="blackcam")fitCamera(pub.track).then(mirSync)}refresh()})
    .on(RoomEvent.LocalTrackUnpublished,pub=>{pub.track?.detach().forEach(e=>e.remove());refresh()})
-   .on(RoomEvent.ParticipantConnected,async p=>{if(!profiles[p.identity])await loadProfiles();if(isHost)sendStby();chatLog.push({user_id:p.identity,body:"が入室しました"});chatLog=chatLog.slice(-8);renderChat();refresh()})
+   .on(RoomEvent.ParticipantConnected,async p=>{if(!profiles[p.identity])await loadProfiles();if(isHost)sendStby();chatLog.push({user_id:p.identity,body:"が入室しました"});chatLog=chatLog.slice(-150);renderChat();refresh()})
    .on(RoomEvent.DataReceived,(pl,p,kind,topic)=>{if(topic==="ev"){onEv(pl,p);return}if(topic==="collab"){onCollab(pl,p);return}if(topic==="stamp"){try{const d=JSON.parse(new TextDecoder().decode(pl));if(STAMPS.includes(d.e))stampOnce(d.i,d.e)}catch(e){}return}if(topic!=="stby"||!cur||p?.identity!==cur.host_id)return;try{const d=JSON.parse(new TextDecoder().decode(pl));stby.on=!!d.on;stby.text=String(d.text||"").slice(0,60);mirOn=!!d.mir;colOk=new Set(Array.isArray(d.col)?d.col.slice(0,2).map(String):[]);applyStby();applyMirror();applyCollab();applyX(d.x)}catch(e){}}).on(RoomEvent.ParticipantDisconnected,refresh)
    .on(RoomEvent.TrackMuted,refresh).on(RoomEvent.TrackUnmuted,refresh)
    .on(RoomEvent.ActiveSpeakersChanged,updSpeaking)
@@ -1863,6 +1868,7 @@ function drawDom(g,root,pr,sx,sy){
     const cs=getComputedStyle(el);if(cs.display==="none"||cs.visibility==="hidden")return;
     const o=op*(+cs.opacity);if(o<.02)return;
     const b=el.getBoundingClientRect(),x=(b.left-pr.left)*sx,y=(b.top-pr.top)*sy,w=b.width*sx,h=b.height*sy;
+    if(!top&&(b.bottom<pr.top||b.top>pr.bottom||b.right<pr.left||b.left>pr.right))return;   /* スクロールで画面外の分は描かない */
     const k=el.offsetHeight>0?Math.min(4,Math.max(.05,b.height/el.offsetHeight)):1;
     g.save();g.globalAlpha=Math.min(1,o);
     if(!top&&w>0&&h>0){
