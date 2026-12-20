@@ -163,7 +163,7 @@ function viewAuth(msg="",edit=false){
   <input id="nm" maxlength="24" placeholder="名前" value="${esc(edit?me.username:localStorage.getItem("nm")||"")}" autocomplete="off">
   <div class="icons">${ICONS.map(i=>`<button type="button" class="ic" data-i="${i}">${i}</button>`).join("")}</div>
   <div class="row"><button type="button" class="btn" id="up">📷 写真から選ぶ</button><span id="pv"></span><input type="file" id="uf" accept="image/*" hidden></div>
-  <button class="btn pri" id="go">${edit?"保存":"入る"}</button><div class="err" id="err">${esc(msg)}</div><div class="mu" style="font-size:11px">build cx5</div></div>`;
+  <button class="btn pri" id="go">${edit?"保存":"入る"}</button><div class="err" id="err">${esc(msg)}</div><div class="mu" style="font-size:11px">build cx6</div></div>`;
   const mark=()=>app.querySelectorAll(".ic").forEach(b=>b.classList.toggle("on",b.dataset.i===ic));
   const pvr=()=>{$("#pv").innerHTML=ic.startsWith("data:")?ico(ic):""};
   app.querySelectorAll(".ic").forEach(b=>b.onclick=()=>{ic=b.dataset.i;mark();pvr()});mark();pvr();
@@ -826,6 +826,59 @@ addEventListener("touchend",async()=>{const go=pull>=90;if(!go)return reset();
   try{if(navigator.onLine&&window.caches){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}}catch(e){}
   location.reload()});
 addEventListener("touchcancel",reset)})();
+
+/* ===== ＋動画（YouTube / 保存動画）追加モジュール：既存機能には触れない ===== */
+let vm=null,ytp=null,ytId=null,ytRdy=false,ytLast=null,ytPm=null,fileUrl=null,vpubs=[],vLast=0,vOff=0,vHook=null;
+const ytid=u=>{u=String(u).trim();const m=u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/|v\/))([\w-]{11})/);return m?m[1]:(/^[\w-]{11}$/.test(u)?u:null)};
+function ytLoad(){if(window.YT?.Player)return Promise.resolve();return ytPm||(ytPm=new Promise((ok,ng)=>{const pv=window.onYouTubeIframeAPIReady;window.onYouTubeIframeAPIReady=()=>{pv?.();ok()};const e=document.createElement("script");e.src="https://www.youtube.com/iframe_api";e.onerror=()=>{ytPm=null;ng(new Error("YouTubeを読み込めません"))};document.head.append(e)}))}
+function vlay(){let L=$("#vlay");if(!L){const st=$("#stage");if(!st)return null;L=document.createElement("div");L.id="vlay";L.style.cssText="position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#000";st.after(L)}return L}
+function vClear(){try{ytp?.destroy()}catch(e){}ytp=null;ytRdy=false;ytId=null;ytLast=null;vm=null;if(fileUrl){URL.revokeObjectURL(fileUrl);fileUrl=null}const L=$("#vlay");if(L){L.innerHTML="";L.style.display="none"}}
+async function vStop(){const had=vm||vpubs.length;for(const p of vpubs){try{await room?.localParticipant.unpublishTrack(p.track,true)}catch(e){}}vpubs=[];vClear();if(isHost&&had){vOff=3;vSend()}}
+function vSend(){if(!isHost||!room||room.state!=="connected")return;let o=null;
+  if(vm==="yt"&&ytRdy)try{o={k:"yt",id:ytId,pos:ytp.getCurrentTime()||0,play:ytp.getPlayerState()===1}}catch(e){}
+  else if(!vm&&vOff>0){o={k:"off"};vOff--}
+  if(o)room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(o)),{reliable:true,topic:"vid"}).catch(()=>{})}
+async function hYt(url){const id=ytid(url);if(!id)return toast("YouTubeのリンクを読み取れません");
+  try{await vStop();vm="yt";ytId=id;const L=vlay();L.style.display="flex";L.innerHTML='<div id="vyt" style="width:100%;height:100%"></div>';await ytLoad();
+    ytp=new YT.Player("vyt",{videoId:id,playerVars:{autoplay:1,playsinline:1,controls:1,rel:0,modestbranding:1},events:{onReady:e=>{ytRdy=true;try{e.target.playVideo()}catch(x){}vSend()}}})}
+  catch(e){toast("動画を流せません: "+(e.message||e));vClear()}}
+async function hFile(f){if(!room||room.state!=="connected")return toast("接続中ではありません");
+  try{await vStop();vm="file";const L=vlay();L.style.display="flex";const v=document.createElement("video");v.controls=true;v.playsInline=true;v.style.cssText="max-width:100%;max-height:100%";
+    fileUrl=URL.createObjectURL(f);v.src=fileUrl;L.append(v);
+    await new Promise((ok,ng)=>{v.onloadedmetadata=ok;v.onerror=()=>ng(new Error("この動画は再生できません"))});await v.play().catch(()=>{});
+    const st=v.captureStream?v.captureStream():v.mozCaptureStream?.();if(!st)throw new Error("この端末は動画の配信に未対応です");
+    const o={name:"vidshare",source:Track.Source.Unknown};
+    for(const t of st.getTracks())vpubs.push(await room.localParticipant.publishTrack(t,t.kind==="video"?{...o,videoEncoding:{maxBitrate:2500000,maxFramerate:30},simulcast:false}:{...o,dtx:false}));
+    toast("動画を配信中です")}
+  catch(e){toast("動画を流せません: "+(e.message||e));vStop()}}
+/* 視聴者側 */
+const _at=attach;attach=function(t,pub,p){
+  if(pub?.trackName==="vidshare"&&t.kind==="video"){if(p&&room&&p===room.localParticipant)return;const L=vlay();if(!L)return;vm="file";L.innerHTML="";L.style.display="flex";
+    const el=t.attach();el.playsInline=true;el.style.cssText="width:100%;height:100%;object-fit:contain";L.append(el);return}
+  return _at(t,pub,p)};
+function vTapUi(){const b=$("#vtap");if(!b)return;let st=-1;try{st=ytp.getPlayerState()}catch(e){}b.style.display=(ytLast?.play&&![1,3].includes(st))?"block":"none"}
+function vSync(d){ytLast=d;try{const pl=ytp.getPlayerState()===1,tg=(d.pos||0)+(d.play?.4:0);
+  if(Math.abs(ytp.getCurrentTime()-tg)>2.5)ytp.seekTo(tg,true);if(d.play&&!pl)ytp.playVideo();if(!d.play&&pl)ytp.pauseVideo()}catch(e){}vTapUi()}
+async function vYt(d){const L=vlay();if(!L)return;
+  if(vm!=="yt"||ytId!==d.id){vClear();vm="yt";ytId=d.id;ytLast=d;L.style.display="flex";
+    L.innerHTML='<div id="vyt" style="width:100%;height:100%;pointer-events:none"></div><button type="button" class="btn pri" id="vtap" style="position:absolute;display:none">🔊 タップで再生</button>';
+    try{await ytLoad()}catch(e){return toast(e.message)}
+    ytp=new YT.Player("vyt",{videoId:d.id,playerVars:{autoplay:1,playsinline:1,controls:0,rel:0,modestbranding:1,disablekb:1,start:Math.floor(d.pos||0)},events:{onReady:()=>{ytRdy=true;vSync(ytLast)},onStateChange:vTapUi}});
+    $("#vtap").onclick=()=>{try{ytp.playVideo()}catch(e){}$("#vtap").style.display="none"};return}
+  if(ytRdy)vSync(d)}
+function vOn(pl,p,kind,topic){if(topic!=="vid"||!cur||isHost||p?.identity!==cur.host_id)return;let d;try{d=JSON.parse(new TextDecoder().decode(pl))}catch(e){return}
+  vLast=Date.now();if(d.k==="off")vClear();else if(d.k==="yt")vYt(d)}
+setInterval(()=>{if(!room)return;if(room!==vHook){vHook=room;room.on(RoomEvent.DataReceived,vOn)}
+  if(isHost)vSend();else if(vm==="yt"&&Date.now()-vLast>10000)vClear();else if(vm==="file"&&!$("#vlay video"))vClear()},2000);
+/* 配信者の「＋」ボタン */
+function vplusInit(){const pl=$("#player");if(!pl||$("#vplus"))return;const b=document.createElement("button");b.id="vplus";b.type="button";b.className="btn";b.textContent="＋";b.setAttribute("aria-label","動画を流す");
+  b.style.cssText="position:absolute;right:8px;top:48px;z-index:7;padding:3px 11px;background:#000a;border-radius:50%;font-size:20px";pl.append(b);
+  b.onclick=()=>{const m=$("#vpan");if(m)return m.remove();const d=document.createElement("div");d.id="vpan";d.className="box";d.style.cssText="position:absolute;right:8px;top:90px;z-index:9;width:min(300px,92%);margin:0";
+    d.innerHTML='<b>＋ 動画を流す</b><div class="row" style="margin-top:6px"><input id="vu" placeholder="YouTubeのリンク" style="flex:1"><button type="button" class="btn pri" id="vg">再生</button></div><div class="row" style="margin-top:6px"><button type="button" class="btn" id="vf" style="flex:1">📁 保存されている動画を選ぶ</button><input type="file" id="vfi" accept="video/*" hidden></div><div class="row" style="margin-top:6px"><button type="button" class="btn red" id="vs" style="flex:1">■ 動画を止めて戻る</button></div><p class="mu" style="font-size:12px;margin:6px 0 0">動画は配信画面全体に重なります。</p>';
+    pl.append(d);$("#vg").onclick=()=>{const u=$("#vu").value;d.remove();hYt(u)};$("#vf").onclick=()=>$("#vfi").click();
+    $("#vfi").onchange=e=>{const f=e.target.files[0];d.remove();if(f)hFile(f)};$("#vs").onclick=()=>{d.remove();vStop()}}}
+const _bh2=bindHost;bindHost=function(){_bh2();vplusInit()};
+const _lv2=leave;leave=async function(){try{await vStop()}catch(e){}return _lv2.apply(this,arguments)};
 
 async function viewAdmin(){
   await leave();
