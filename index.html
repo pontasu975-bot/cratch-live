@@ -52,8 +52,10 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--pri);outli
 @keyframes fl{to{transform:translateX(calc(-100vw - 100%))}}
 @media(prefers-reduced-motion:reduce){.fl{animation-duration:14s}}
 #chatov{display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:8px 8px 96px;gap:3px}
-#chatov div{background:#000a;padding:2px 8px;border-radius:5px;max-width:min(80%,420px);word-break:break-word;font-size:13px}#chatov b{color:#ff9ccb;margin-right:6px}
-#chatov{overflow-y:auto;justify-content:flex-start;scrollbar-width:none;overscroll-behavior:contain;-webkit-mask-image:linear-gradient(transparent 0,#000 14%);mask-image:linear-gradient(transparent 0,#000 14%)}#chatov::-webkit-scrollbar{display:none}#chatov>div{flex:none;pointer-events:auto;touch-action:pan-y}#chatov>div:first-child{margin-top:auto}
+#chatov div{background:#000a;padding:calc(2px*var(--cs,.8)) calc(8px*var(--cs,.8));border-radius:5px;max-width:min(80%,420px);word-break:break-word;font-size:calc(13px*var(--cs,.8))}#chatov b{color:#ff9ccb;margin-right:6px}
+#chatov{top:35%;overflow-y:auto;justify-content:flex-start;scrollbar-width:none;overscroll-behavior:contain;-webkit-mask-image:linear-gradient(transparent 0,#000 14%);mask-image:linear-gradient(transparent 0,#000 14%)}#chatov::-webkit-scrollbar{display:none}#chatov>div{flex:none;pointer-events:auto;touch-action:pan-y}#chatov>div:first-child{margin-top:auto}
+#player[data-port] #chatov{top:50%}
+.ctl{flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 16px)}
 .m-flow #chatov,.m-chat #flow,.m-off #flow,.m-off #chatov{display:none}
 .ctl{position:absolute;right:8px;top:8px;display:flex;gap:6px;z-index:5}.ctl select,.ctl button{width:auto;background:#000a;padding:5px 8px;border:0;border-radius:6px;cursor:pointer}
 .cbar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:6px;padding:8px;background:linear-gradient(transparent,#000c);z-index:5}
@@ -2003,6 +2005,33 @@ document.addEventListener("change",e=>{if(e.target&&e.target.matches&&e.target.m
 document.addEventListener("cancel",e=>{if(e.target&&e.target.matches&&e.target.matches('input[type="file"]'))setTimeout(back,150)},true);
 addEventListener("focus",()=>{setTimeout(back,400)});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)setTimeout(back,400)});
+})();
+
+/* ===== Aa チャットコメントの文字サイズ調整 ===== */
+(()=>{
+const KEY="chatSize",DEF=.8;
+const get=()=>{const v=parseFloat(localStorage.getItem(KEY));return isFinite(v)?Math.min(1.8,Math.max(.5,v)):DEF};
+const set=v=>{document.documentElement.style.setProperty("--cs",v)};
+set(get());
+const st=document.createElement("style");
+st.textContent="#csp{position:fixed;right:8px;top:calc(56px + env(safe-area-inset-top));width:min(260px,calc(100vw - 16px));z-index:60;background:var(--p1);border:1px solid var(--ln);border-radius:10px;padding:10px;box-shadow:0 6px 24px #000a}#csp h4{margin:0 0 8px;font-size:14px;display:flex;justify-content:space-between;align-items:center}#csp h4 button{background:none;border:0;color:var(--mu);font-size:18px;cursor:pointer;padding:0 4px}#csp .cr{display:flex;gap:8px;align-items:center}#csp input[type=range]{padding:0;border:0;background:none;accent-color:var(--pri);flex:1}";
+document.head.append(st);
+function panel(){
+  let p=document.getElementById("csp");if(p){p.remove();return}
+  p=document.createElement("div");p.id="csp";
+  p.innerHTML='<h4><span>Aa コメントの大きさ</span><button type="button" aria-label="閉じる">✕</button></h4><div class="cr"><small>小</small><input type="range" id="csr" min="0.5" max="1.8" step="0.05"><small>大</small></div><div class="cr" style="margin-top:8px"><small class="mu" id="csl"></small><span style="flex:1"></span><button type="button" class="btn" id="csd" style="padding:4px 10px">標準に戻す</button></div>';
+  (document.fullscreenElement||document.webkitFullscreenElement||document.body).append(p);
+  const r=p.querySelector("#csr"),l=p.querySelector("#csl"),show=()=>{l.textContent=Math.round(get()/DEF*100)+"%（標準=100%）"};
+  r.value=get();show();
+  r.oninput=()=>{const v=+r.value;localStorage.setItem(KEY,v);set(v);show()};
+  p.querySelector("#csd").onclick=()=>{localStorage.removeItem(KEY);set(DEF);r.value=DEF;show()};
+  p.querySelector("h4 button").onclick=()=>p.remove()}
+function addBtn(){
+  const c=document.querySelector(".ctl");if(!c||c.querySelector("#csb"))return;
+  const b=document.createElement("button");b.id="csb";b.type="button";b.setAttribute("aria-label","コメントの大きさ");b.textContent="Aa";b.onclick=panel;
+  const sel=c.querySelector("#cm");sel?sel.after(b):c.append(b)}
+const _os7=openStream;openStream=async function(){const r=await _os7.apply(this,arguments);try{addBtn()}catch(e){}return r};
+const _lv7=leave;leave=async function(){document.getElementById("csp")?.remove();return _lv7.apply(this,arguments)};
 })();
 </script><script>
 if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").then(function(r){try{r.update()}catch(e){}}).catch(function(){})});
