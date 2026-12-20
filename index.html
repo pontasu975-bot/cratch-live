@@ -557,16 +557,32 @@ let outMode=localStorage.getItem("outMode")||(innerHeight>innerWidth?"p":"l");  
 let fitMode=localStorage.getItem("fitMode")==="crop"?"crop":"blur";               /* blur=全体(ぼかし背景) / crop=拡大 */
 const camRes=p=>p?{width:720,height:1280,frameRate:30}:{width:1280,height:720,frameRate:30};
 function cropProc(){
-  let vid=null,cv=null,ctx=null,tc=null,tctx=null,stop=false,timer=0;
+  let vid=null,cv=null,ctx=null,tc=null,tctx=null,stop=false,timer=0,rawSrc=null,wide=false;
+  /* 横配信なのに端末を縦に持っているとき、カメラに4:3の広い画角を要求して横の視野を広げる（縦9:16より広い）。失敗しても何も起きない */
+  const widen=on=>{if(on===wide||!rawSrc)return;wide=on;
+    try{rawSrc.applyConstraints({width:{ideal:1280},height:{ideal:on?960:720},frameRate:{ideal:30}}).catch(()=>{})}catch(e){}};
   const draw=()=>{
     if(stop||!vid||!ctx)return;
     const w=vid.videoWidth,h=vid.videoHeight;
     if(w&&h){
       const wantP=outMode==="p";
       try{
-        /* 縦横が合わなくても、ぼかしや拡大切り抜きはしない（端末の向きを配信設定に固定して合わせる） */
-        if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
-        ctx.drawImage(vid,0,0);
+        if(wantP){
+          if(wide)widen(false);   /* 縦配信に戻したら画角の要求も元に戻す */
+          if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+          ctx.drawImage(vid,0,0);
+        }else if(Math.abs(w/h-16/9)<.02){
+          if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+          ctx.drawImage(vid,0,0);   /* すでに16:9ならそのまま */
+        }else{
+          /* 横配信なのに映像が縦長/4:3のとき：引き伸ばしも回転もせず、中央を16:9で切り出す */
+          if(h>w)widen(true);
+          let sw=w,sh=h,sx=0,sy=0;
+          if(w/h>16/9){sw=Math.floor(h*16/9/2)*2;sx=(w-sw)/2}
+          else{sh=Math.floor(w*9/16/2)*2;sy=(h-sh)/2}
+          if(cv.width!==sw||cv.height!==sh){cv.width=sw;cv.height=sh}
+          ctx.drawImage(vid,sx,sy,sw,sh,0,0,sw,sh);
+        }
       }catch(e){}
       try{nvApply(cv,ctx)}catch(e){}
       try{fxApply(cv,ctx)}catch(e){}
@@ -579,13 +595,13 @@ function cropProc(){
       vid=document.createElement("video");vid.muted=true;vid.playsInline=true;
       Object.assign(vid.style,{position:"fixed",left:"0",top:"0",width:"2px",height:"2px",opacity:"0.01",pointerEvents:"none"});
       document.body.append(vid);
-      this.srcTrack=o.track;vid.srcObject=new MediaStream([o.track]);await vid.play().catch(()=>{});
+      this.srcTrack=o.track;rawSrc=o.track;vid.srcObject=new MediaStream([o.track]);await vid.play().catch(()=>{});
       cv=document.createElement("canvas");cv.width=720;cv.height=1280;ctx=cv.getContext("2d");
       tc=document.createElement("canvas");tctx=tc.getContext("2d");
       this.processedTrack=cv.captureStream(30).getVideoTracks()[0];
       stop=false;draw();
     },
-    async restart(o){this.srcTrack=o.track;vid.srcObject=new MediaStream([o.track]);await vid.play().catch(()=>{})},
+    async restart(o){this.srcTrack=o.track;rawSrc=o.track;wide=false;vid.srcObject=new MediaStream([o.track]);await vid.play().catch(()=>{})},
     async destroy(){stop=true;clearTimeout(timer);this.processedTrack?.stop();if(vid){vid.srcObject=null;vid.remove()}}
   };
 }
