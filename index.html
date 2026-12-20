@@ -429,11 +429,18 @@ function updBar(){
   t("#ts",async v=>{
     if(!v)return lp.setScreenShareEnabled(false);
     if(!navigator.mediaDevices?.getDisplayMedia)throw new Error("この端末・ブラウザは画面共有に未対応です（スマホは不可。PCのChrome/Edge/Firefox/Safariで使えます）");
-    try{await lp.setScreenShareEnabled(true,{audio:true})}
+    /* サーバーが許可している送信の種類を先に確認（配信者以外は制限されていることがある。3=画面 4=画面の音） */
+    const src=lp.permissions?.canPublishSources;let withAudio=true;
+    if(!isHost&&Array.isArray(src)&&src.length){
+      if(!src.includes(3))throw new Error("この配信では、コラボ/視聴者の画面共有がサーバー側で許可されていません（配信サーバー super-worker の権限設定が必要です）");
+      if(!src.includes(4))withAudio=false}
+    const denied=e=>/permission|not allowed to publish|insufficient|unauthor/i.test(String(e?.message||e||""));
+    try{await lp.setScreenShareEnabled(true,withAudio?{audio:true}:undefined)}
     catch(e){
       if(e?.name==="NotAllowedError"||e?.name==="AbortError")throw new Error("共有が許可されませんでした（選択のキャンセル、またはブラウザ/OSの画面収録の許可が必要です）");
-      await lp.setScreenShareEnabled(true)
-    }
+      if(lp.isScreenShareEnabled){toast("画面を共有しました（音声は許可されていないため映像のみです）",6000);return}
+      try{await lp.setScreenShareEnabled(true)}
+      catch(e2){throw new Error(denied(e2)?"この配信では、コラボ/視聴者の画面共有がサーバー側で許可されていません（配信サーバー super-worker の権限設定が必要です）":(e2?.message||String(e2)))}}
   },lp.isScreenShareEnabled);
   if($("#tf"))$("#tf").onclick=async()=>{try{const tr=lp.getTrackPublication(Track.Source.Camera)?.videoTrack;if(!tr)return toast("先にカメラをオンにしてください");const fm=camFace==="environment"?"user":"environment";
       if(tr.getProcessor?.())await tr.stopProcessor();
