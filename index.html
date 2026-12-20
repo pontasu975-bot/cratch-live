@@ -115,6 +115,12 @@ html,body{overscroll-behavior-y:none}
 #vlay.vaudio{inset:auto!important;left:8px!important;bottom:100px!important;width:auto!important;height:auto!important;background:transparent!important;pointer-events:none;z-index:6}
 #vlay.vaudio iframe,#vlay.vaudio #vyt{position:fixed!important;left:-9999px!important;top:0!important;width:200px!important;height:200px!important}
 #vlay.vaudio #vtap{position:static!important;pointer-events:auto}
+/* 共有中の配信者の小窓（正方形・位置/大きさは配信者が自由に設定） */
+#vlay{z-index:1}
+#stby,#flow,#chatov{z-index:3}
+#stage video.pip{position:absolute!important;left:var(--pl,0px);top:var(--pt,0px);width:var(--ps,25%)!important;height:var(--ps,25%)!important;max-width:none!important;max-height:none!important;min-width:0!important;flex:none!important;object-fit:cover!important;z-index:2;border:2px solid var(--pri);border-radius:12px;background:#000;box-shadow:0 4px 18px #000b;transition:left .15s linear,top .15s linear,width .15s,height .15s}
+#player[data-piph] #stage video.pip{cursor:grab;touch-action:none}
+#player[data-pdrag] #stage video.pip{transition:none;cursor:grabbing}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -144,6 +150,9 @@ let stby={on:false,text:localStorage.getItem("stbyText")||"まもなく開始し
 let bgm={ctx:null,dest:null,gain:null,mon:null,bus:null,src:null,track:null,timer:null,noise:null,playing:false},bf=[],bcfg={vol:.5,mon:false,sel:"b:calm"};
 const ico=(v,t)=>/^data:image\//.test(v)?(t?"🖼":`<img class="ip" alt="" src="${v}">`):esc(v),name=id=>profiles[id]?.username||"?",icon=id=>profiles[id]?.icon||"🙂";
 async function loadProfiles(){const {data}=await sb.from("profiles").select("*");(data||[]).forEach(x=>profiles[x.id]=x)}
+/* マイクのノイズ除去（ブラウザ内蔵のノイズ抑制＋エコー除去＋自動音量。設定はこの端末に保存） */
+const ncOn=()=>localStorage.getItem("ncMic")!=="0";
+const ncOpts=()=>{const v=ncOn();return{noiseSuppression:v,echoCancellation:true,autoGainControl:v,voiceIsolation:v}};
 function toast(t,ms=4000){const d=document.createElement("div");d.className="toast";d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),ms)}
 
 sb.auth.onAuthStateChange(ev=>{if(ev==="SIGNED_OUT"){me=null;viewAuth()}});
@@ -246,8 +255,8 @@ async function openStream(id){
     <div id="stl"></div><div id="stp">${STAMPS.map(e=>`<button type="button" class="sb" data-e="${e}" aria-label="スタンプ ${e}">${e}</button>`).join("")}</div>
     <form class="cbar" id="cf"><input id="ci" maxlength="200" placeholder="コメントを送信" autocomplete="off"><button type="button" class="btn" id="lk" aria-label="ハート">❤️</button><button type="button" class="btn" id="stt" aria-label="スタンプ">🩷</button><button class="btn pri">送信</button></form>
     ${isHost?`<div id="hb"><div id="hbi"></div><button id="hbt" aria-label="操作パネルの開閉">△</button></div>`:""}<div id="gate"></div></div>
-   <div class="info"><h2>${esc(s.title)}</h2><div class="mu">${esc(name(s.host_id))} ・ 視聴者 <b id="vc">0</b> ・ ⏱ <b id="up">-</b> ・ ❤ <b id="lkt">0</b></div>${isHost?hostPanel():""}<div class="bar" id="bar"></div></div></div>
-   <aside><h3>音声参加者</h3><div id="parts"></div><h3>オンライン</h3><div id="online"></div></aside></div>`;
+   <div class="info"><h2>${esc(s.title)}</h2><div class="mu">${esc(name(s.host_id))} ・ 同接 <b id="vc">0</b> ・ ⏱ <b id="up">-</b> ・ ❤ <b id="lkt">0</b></div>${isHost?hostPanel():""}<div class="bar" id="bar"></div></div></div>
+   <aside><h3>音声参加者</h3><label class="mu row" style="font-size:12px;margin-bottom:6px"><input type="checkbox" id="nsw" style="width:auto"> 🎙 ノイズ除去（自分のマイク）</label><div id="parts"></div><h3>オンライン</h3><div id="online"></div></aside></div>`;
   bindTop();renderOnline();
   $("#cm").value=cmode;
   $("#cm").onchange=e=>{cmode=e.target.value;localStorage.setItem("cmode",cmode);$("#player").className="m-"+cmode;$("#flow").innerHTML=""};
@@ -300,7 +309,7 @@ async function connect(mode,password){
   if(data?.need_password||data?.error==="wrong_password")return askPw(mode,data.error==="wrong_password");
   if(error||!data?.token){toast("接続できません");return viewHome()}
   $("#gate").style.display="none";startComments();
-  const r=room=new Room({adaptiveStream:true,dynacast:true});
+  const r=room=new Room({adaptiveStream:true,dynacast:true,audioCaptureDefaults:ncOpts()});
   const refresh=()=>{updParts();updBar()};
   r.on(RoomEvent.TrackSubscribed,(t,pub,p)=>{attach(t,pub,p);if(t.kind==="audio")p.setVolume(vols[p.identity]??1);refresh()})
    .on(RoomEvent.TrackUnsubscribed,t=>{t.detach().forEach(e=>e.remove());refresh()})
@@ -378,7 +387,7 @@ function updBar(){
   bar.innerHTML=hh;
   const hi=$("#hbi");if(hi){hi.innerHTML=hh.replace(/ id="(t[a-z])"/g,' data-h="$1"');hi.querySelectorAll("[data-h]").forEach(x=>x.onclick=()=>$("#"+x.dataset.h)?.click())}
   const t=(id,fn,on)=>$(id)&&($(id).onclick=async()=>{try{await fn(!on)}catch(e){toast("使えません: "+e.message)}updBar();updParts()});
-  t("#tc",v=>lp.setCameraEnabled(v),lp.isCameraEnabled);t("#tm",v=>lp.setMicrophoneEnabled(v),lp.isMicrophoneEnabled);
+  t("#tc",v=>lp.setCameraEnabled(v),lp.isCameraEnabled);t("#tm",v=>lp.setMicrophoneEnabled(v,v?ncOpts():undefined),lp.isMicrophoneEnabled);
   t("#ts",async v=>{
     if(!v)return lp.setScreenShareEnabled(false);
     if(!navigator.mediaDevices?.getDisplayMedia)throw new Error("この端末・ブラウザは画面共有に未対応です（スマホは不可。PCのChrome/Edge/Firefox/Safariで使えます）");
@@ -511,6 +520,7 @@ function cropProc(){
           ctx.drawImage(vid,0,0,w,h,(ow-dw)/2,(oh-dh)/2,dw,dh);
         }
       }catch(e){}
+      try{nvApply(cv,ctx)}catch(e){}
       try{fxApply(cv,ctx)}catch(e){}
     }
     if(vid.requestVideoFrameCallback)vid.requestVideoFrameCallback(draw);else timer=setTimeout(draw,33);
@@ -521,13 +531,13 @@ function cropProc(){
       vid=document.createElement("video");vid.muted=true;vid.playsInline=true;
       Object.assign(vid.style,{position:"fixed",left:"0",top:"0",width:"2px",height:"2px",opacity:"0.01",pointerEvents:"none"});
       document.body.append(vid);
-      vid.srcObject=new MediaStream([o.track]);await vid.play().catch(()=>{});
+      this.srcTrack=o.track;vid.srcObject=new MediaStream([o.track]);await vid.play().catch(()=>{});
       cv=document.createElement("canvas");cv.width=720;cv.height=1280;ctx=cv.getContext("2d");
       tc=document.createElement("canvas");tctx=tc.getContext("2d");
       this.processedTrack=cv.captureStream(30).getVideoTracks()[0];
       stop=false;draw();
     },
-    async restart(o){vid.srcObject=new MediaStream([o.track]);await vid.play().catch(()=>{})},
+    async restart(o){this.srcTrack=o.track;vid.srcObject=new MediaStream([o.track]);await vid.play().catch(()=>{})},
     async destroy(){stop=true;clearTimeout(timer);this.processedTrack?.stop();if(vid){vid.srcObject=null;vid.remove()}}
   };
 }
@@ -770,7 +780,7 @@ function dTick0(){
   const q=room.localParticipant.connectionQuality||"unknown",QL={excellent:"🟢 良好",good:"🟢 良好",poor:"🟠 不安定",lost:"🔴 切断",unknown:"⚪ 計測中"};
   if(q!==qPrev){if(q==="poor"||q==="lost")toast("⚠ 通信状態: "+QL[q]);qPrev=q}
   const c=navigator.connection,net=(c?.rtt!=null?" / RTT "+c.rtt+"ms":"")+(c?.downlink?" / "+c.downlink+"Mbps":"");
-  $("#dst").innerHTML=`<div class="row" style="justify-content:space-around;text-align:center"><div>👁<br><b>${ids.size}</b><br><small class="mu">最大${pk}</small></div><div>💬<br><b>${cnt.cm}</b></div><div>❤<br><b>${lkShown}</b></div></div><div class="mu" style="margin-top:6px">通信: ${QL[q]||q}${net} / ${room.state}${navigator.onLine?"":" / オフライン"}</div>`;
+  $("#dst").innerHTML=`<div class="row" style="justify-content:space-around;text-align:center"><div>👁 同接<br><b>${ids.size}</b><br><small class="mu">最大同接 ${pk}</small></div><div>💬<br><b>${cnt.cm}</b></div><div>❤<br><b>${lkShown}</b></div></div><div class="mu" style="margin-top:6px">通信: ${QL[q]||q}${net} / ${room.state}${navigator.onLine?"":" / オフライン"}</div>`;
   const mt=room.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack;
   if(micGN&&mt&&rawTrack(mt)!==micDest){micGN=null;micG=1;dMx();toast("マイクが再開されたため音量を100%に戻しました")}
   const P=X.poll,ps=JSON.stringify(P);if(ps!==pSig){pSig=ps;const t=P?P.c.reduce((a,b)=>a+b,0)||1:1;
@@ -883,7 +893,7 @@ setInterval(()=>{if(!room)return;if(room!==vHook){vHook=room;room.on(RoomEvent.D
 /* 配信者の「＋」ボタン */
 function vplusInit(){const pl=$("#player");if(!pl||$("#vplus"))return;const b=document.createElement("button");b.id="vplus";b.type="button";b.className="btn";b.textContent="＋";b.setAttribute("aria-label","動画を流す");
   b.style.cssText="position:absolute;right:8px;top:48px;z-index:7;padding:3px 11px;background:#000a;border-radius:50%;font-size:20px";pl.append(b);
-  b.onclick=()=>{$("#fxpan")?.remove();const m=$("#vpan");if(m)return m.remove();const d=document.createElement("div");d.id="vpan";d.className="box";d.style.cssText="position:absolute;right:8px;top:90px;z-index:9;width:min(300px,92%);margin:0";
+  b.onclick=()=>{$("#fxpan")?.remove();$("#nvpan")?.remove();const m=$("#vpan");if(m)return m.remove();const d=document.createElement("div");d.id="vpan";d.className="box";d.style.cssText="position:absolute;right:8px;top:90px;z-index:9;width:min(300px,92%);margin:0";
     d.innerHTML='<b>＋ 動画を流す</b><div class="row" style="margin-top:6px"><input id="vu" placeholder="YouTubeのリンク" style="flex:1"><button type="button" class="btn pri" id="vg">再生</button></div><div class="row" style="margin-top:6px"><button type="button" class="btn" id="va" style="flex:1">🎵 音だけ流す（BGM）</button><label class="row" style="gap:4px"><input type="checkbox" id="vlp" style="width:auto" checked> 🔁</label><button type="button" class="btn" id="vpz" aria-label="一時停止/再開">⏯</button></div><div class="row" style="margin-top:6px"><button type="button" class="btn" id="vf" style="flex:1">📁 保存されている動画を選ぶ</button><input type="file" id="vfi" accept="video/*" hidden></div><div class="row" style="margin-top:6px"><span>🔊 音量</span><input type="range" id="vv" min="0" max="1" step=".05" style="flex:1;padding:0;border:0;background:none;accent-color:var(--pri)"><small class="mu" id="vvl" style="min-width:36px;text-align:right"></small></div><div class="row" style="margin-top:6px"><button type="button" class="btn red" id="vs" style="flex:1">■ 動画を止めて戻る</button></div><p class="mu" style="font-size:12px;margin:6px 0 0">動画は配信画面全体に重なります。「音だけ流す」なら画面はそのままで、曲だけ流れます（ヘッドホン推奨）。</p>';
     pl.append(d);{const sl=$("#vv");sl.value=vVol;$("#vvl").textContent=Math.round(vVol*100)+"%";sl.oninput=()=>{vVolSet(+sl.value);$("#vvl").textContent=Math.round(sl.value*100)+"%"}}$("#vg").onclick=()=>{const u=$("#vu").value;d.remove();hYt(u)};$("#va").onclick=()=>{const u=$("#vu").value;d.remove();hYt(u,true)};$("#vlp").checked=vLoop;$("#vlp").onchange=e=>{vLoop=e.target.checked};$("#vpz").onclick=()=>{try{if(vm==="yt"&&ytp){ytp.getPlayerState()===1?ytp.pauseVideo():ytp.playVideo();setTimeout(vSend,300)}}catch(x){}};$("#vf").onclick=()=>$("#vfi").click();
     $("#vfi").onchange=e=>{const f=e.target.files[0];d.remove();if(f)hFile(f)};$("#vs").onclick=()=>{d.remove();vStop()}}}
@@ -983,10 +993,48 @@ function fxDonkey(ctx,src,P,W,H){
 function fxSet(m){fxMode=m;fxLast=null;if(m!=="none"){if(!fxLm)toast("顔エフェクトを準備中…（初回は数秒かかります）");fxLoad()}}
 function fxInit(){const pl=$("#player");if(!pl||$("#fxbtn"))return;const b=document.createElement("button");b.id="fxbtn";b.type="button";b.className="btn";b.textContent="✨";b.setAttribute("aria-label","顔エフェクト");
   b.style.cssText="position:absolute;right:52px;top:48px;z-index:7;padding:3px 9px;background:#000a;border-radius:50%;font-size:18px";pl.append(b);
-  b.onclick=()=>{const old=$("#fxpan");if(old)return old.remove();$("#vpan")?.remove();const d=document.createElement("div");d.id="fxpan";d.className="box";d.style.cssText="position:absolute;right:8px;top:90px;z-index:9;width:min(300px,92%);margin:0";pl.append(d);
+  b.onclick=()=>{const old=$("#fxpan");if(old)return old.remove();$("#vpan")?.remove();$("#nvpan")?.remove();const d=document.createElement("div");d.id="fxpan";d.className="box";d.style.cssText="position:absolute;right:8px;top:90px;z-index:9;width:min(300px,92%);margin:0";pl.append(d);
     const draw=()=>{d.innerHTML='<b>✨ 顔エフェクト</b><div class="row" style="margin-top:6px">'+[["none","なし"],["donkey","🫏 ロバ"],["sigma","🗿 SIGMA face"]].map(([k,v])=>`<button type="button" class="btn ${fxMode===k?"pri":""}" data-f="${k}">${v}</button>`).join("")+'</div><div class="row" style="margin-top:6px"><span>伸ばす量</span><input type="range" id="fxk" min="1.5" max="4" step=".1" style="flex:1;padding:0;border:0;background:none;accent-color:var(--pri)"></div><p class="mu" style="font-size:12px;margin:6px 0 0">初回は顔認識の準備に数秒かかります。重いときは「なし」に戻してください。伸ばす量はSIGMA faceに効きます。</p>';
       d.querySelectorAll("[data-f]").forEach(x=>x.onclick=()=>{fxSet(x.dataset.f);draw()});const k=$("#fxk");k.value=fxK;k.oninput=()=>{fxK=+k.value}};draw()}}
 const _bh3=bindHost;bindHost=function(){_bh3();fxInit()};
+
+/* ===== 🌙暗視モード（暗い場所のカメラ映像を明るくする）追加モジュール ===== */
+let nvMode=localStorage.getItem("nvMode")||"off",nvLv=parseFloat(localStorage.getItem("nvLv"))||1.8,nvTorch=false;
+const NVN={off:"オフ",bright:"🌙 明るく",green:"🟢 暗視風"};
+function nvApply(cv,ctx){
+  if(nvMode==="off")return;
+  const k=nvLv;
+  if(typeof ctx.filter==="string"){
+    ctx.filter=nvMode==="green"?`grayscale(1) brightness(${k}) contrast(1.35) sepia(1) hue-rotate(75deg) saturate(3)`:`brightness(${k}) contrast(1.12) saturate(1.1)`;
+    ctx.drawImage(cv,0,0);ctx.filter="none";
+  }else{
+    /* filter未対応の端末（古いSafariなど）は、加算合成で明るくする */
+    ctx.save();ctx.globalCompositeOperation="lighter";
+    let r=k-1;while(r>.02){ctx.globalAlpha=Math.min(1,r);ctx.drawImage(cv,0,0);r-=1}
+    if(nvMode==="green"){ctx.globalAlpha=1;ctx.globalCompositeOperation="multiply";ctx.fillStyle="#60ff80";ctx.fillRect(0,0,cv.width,cv.height)}
+    ctx.restore();
+  }
+}
+function nvInit(){const pl=$("#player");if(!pl||$("#nvbtn"))return;
+  const b=document.createElement("button");b.id="nvbtn";b.type="button";b.className="btn";b.textContent="🌙";b.setAttribute("aria-label","暗視モード");
+  b.style.cssText="position:absolute;right:96px;top:48px;z-index:7;padding:3px 9px;background:#000a;border-radius:50%;font-size:18px";pl.append(b);
+  b.onclick=()=>{const old=$("#nvpan");if(old)return old.remove();$("#fxpan")?.remove();$("#vpan")?.remove();
+    const d=document.createElement("div");d.id="nvpan";d.className="box";d.style.cssText="position:absolute;right:8px;top:90px;z-index:9;width:min(300px,92%);margin:0";pl.append(d);
+    const src=()=>{const t=room?.localParticipant?.getTrackPublication(Track.Source.Camera)?.videoTrack;return t?.getProcessor?.()?.srcTrack||(t&&rawTrack(t))||null};
+    const cap=()=>{try{return src()?.getCapabilities?.()||{}}catch(e){return{}}};
+    const sl='style="flex:1;padding:0;border:0;background:none;accent-color:var(--pri)"';
+    const draw=()=>{const c=cap(),ec=c.exposureCompensation;
+      d.innerHTML='<b>🌙 暗視モード</b><div class="row" style="margin-top:6px">'+Object.entries(NVN).map(([k,v])=>`<button type="button" class="btn ${nvMode===k?"pri":""}" data-n="${k}">${v}</button>`).join("")+'</div>'
+        +'<div class="row" style="margin-top:6px"><span>明るさ</span><input type="range" id="nvk" min="1.2" max="3.5" step=".1" '+sl+'></div>'
+        +(ec?'<div class="row" style="margin-top:6px"><span>カメラ露出</span><input type="range" id="nve" min="'+ec.min+'" max="'+ec.max+'" step="'+(ec.step||.1)+'" '+sl+'></div>':"")
+        +(c.torch?'<div class="row" style="margin-top:6px"><button type="button" class="btn" id="nvt">🔦 ライト ON/OFF</button></div>':"")
+        +'<p class="mu" style="font-size:12px;margin:6px 0 0">暗い場所で映像が見づらいときに使います。明るくしすぎるとザラつきます。ライトと露出は、対応しているカメラ（主にAndroidの背面カメラ）でだけ表示されます。</p>';
+      d.querySelectorAll("[data-n]").forEach(x=>x.onclick=()=>{nvMode=x.dataset.n;localStorage.setItem("nvMode",nvMode);draw()});
+      const k=$("#nvk");k.value=nvLv;k.oninput=()=>{nvLv=+k.value;localStorage.setItem("nvLv",nvLv)};
+      const e=$("#nve");if(e){try{e.value=src().getSettings().exposureCompensation||0}catch(x){}e.oninput=()=>src().applyConstraints({advanced:[{exposureCompensation:+e.value}]}).catch(()=>toast("この端末では露出を変えられません"))}
+      const t=$("#nvt");if(t)t.onclick=()=>{nvTorch=!nvTorch;src().applyConstraints({advanced:[{torch:nvTorch}]}).catch(()=>{nvTorch=false;toast("ライトを点けられません")})}};
+    draw()}}
+const _bh6=bindHost;bindHost=function(){_bh6();nvInit()};
 
 async function viewAdmin(){
   await leave();
@@ -1249,7 +1297,7 @@ const _lv4=leave;leave=async function(){
     if(d>10){sum={t:cur.title,s:cur.started_at,d,p:pk,c:cnt.cm,l:lkShown};const h=LS("xhist",[]);h.unshift(sum);LW("xhist",h.slice(0,30))}}
   cleanup();
   const r=await _lv4.apply(this,arguments);
-  if(sum)toast("📊 配信おつかれさま！ "+dur(sum.d)+" ／ 最大視聴者 "+sum.p+" ／ コメント "+sum.c+" ／ ❤ "+sum.l,9000);
+  if(sum)toast("📊 配信おつかれさま！ "+dur(sum.d)+" ／ 最大同接 "+sum.p+" ／ コメント "+sum.c+" ／ ❤ "+sum.l,9000);
   return r};
 
 /* ---------- ホーム画面（検索・お気に入り・共有リンク・履歴） ---------- */
@@ -1296,6 +1344,102 @@ setInterval(()=>{try{
   if(isHost&&C.rem&&cur.started_at){const m=Math.floor((Date.now()-new Date(cur.started_at))/60000/C.rem);
     if(remMark===null)remMark=m;else if(m>remMark){remMark=m;toast("⏱ 配信開始から"+dur(m*C.rem*60)+"が経ちました");beep(660,.25)}}
 }catch(e){console.warn(e)}},1000);
+})();
+
+/* ===== 共有中の配信者の小窓（正方形）＋ノイズ除去スイッチ ===== */
+(()=>{
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const PD={x:100,y:78,s:26};   /* x,y: 0〜100(%) 画面内の位置 / s: 短辺に対する大きさ(%) */
+const norm=c=>{c=c||{};const n=(v,d,a,b)=>{v=+v;return Number.isFinite(v)?clamp(v,a,b):d};return{x:n(c.x,PD.x,0,100),y:n(c.y,PD.y,0,100),s:n(c.s,PD.s,10,50)}};
+function cfg(){
+  if(!X.pip){let c=null;if(isHost){try{c=JSON.parse(localStorage.getItem("xpip"))}catch(e){}}X.pip=norm(c)}
+  return X.pip}
+const save=()=>{try{localStorage.setItem("xpip",JSON.stringify(X.pip))}catch(e){}};
+const geo=(pl,c)=>{const W=pl.clientWidth,H=pl.clientHeight,side=Math.round(Math.min(W,H)*c.s/100);return{W,H,side,left:Math.round((W-side)*c.x/100),top:Math.round((H-side)*c.y/100)}};
+/* 画面共有 or 動画共有（音だけBGMは除く）が出ているか */
+function shareOn(){
+  const sc=[...document.querySelectorAll("#stage video.screen")].some(v=>v.style.display!=="none");
+  const L=document.getElementById("vlay");
+  const vv=!!L&&L.style.display!=="none"&&!L.classList.contains("vaudio")&&!!L.querySelector("video,iframe,#vyt");
+  return sc||vv}
+function applyPip(){
+  const pl=$("#player");if(!pl||!cur)return;
+  const L=document.getElementById("vlay");
+  if(L&&!L._pipObs){L._pipObs=1;new MutationObserver(soon).observe(L,{attributes:true,attributeFilter:["style","class"]})}
+  const hid=cur.host_id,hp=pOf(hid),camOn=hp?hp.isCameraEnabled:true;
+  const cams=[...pl.querySelectorAll("#stage video.cam")];
+  const on=shareOn()&&camOn&&cams.some(v=>v.dataset.id===hid);
+  if(pl.hasAttribute("data-pip")!==on)pl.toggleAttribute("data-pip",on);
+  const hOn=on&&isHost;if(pl.hasAttribute("data-piph")!==hOn)pl.toggleAttribute("data-piph",hOn);
+  cams.forEach(v=>{const p=on&&v.dataset.id===hid;if(v.classList.contains("pip")!==p)v.classList.toggle("pip",p)});
+  if(on){const g=geo(pl,cfg());pl.style.setProperty("--ps",g.side+"px");pl.style.setProperty("--pl",g.left+"px");pl.style.setProperty("--pt",g.top+"px")}}
+let pq=0;function soon(){if(pq)return;pq=requestAnimationFrame(()=>{pq=0;try{applyPip()}catch(e){}})}
+setInterval(()=>{try{applyPip()}catch(e){}},500);
+
+/* 視聴者側：配信者の小窓設定を受け取る */
+const _ax3=applyX;applyX=function(x){_ax3.apply(this,arguments);if(x){X.pip=norm(x.pip)}soon()};
+
+/* 配信画面ごとの初期化：ドラッグ・ホイール・ノイズ除去スイッチ */
+function pipInit(){
+  const pl=$("#player");if(!pl||pl.dataset.pipInit)return;pl.dataset.pipInit="1";
+  cfg();
+  new ResizeObserver(soon).observe(pl);
+  new MutationObserver(soon).observe(pl,{childList:true,subtree:true});
+  if(isHost){
+    let drag=null,ls=0;
+    const push=f=>{const n=Date.now();if(f||n-ls>120){ls=n;sendStby()}};
+    pl.addEventListener("pointerdown",e=>{
+      if(e.button>0)return;const v=e.target.closest&&e.target.closest("#stage video.pip");if(!v)return;
+      const g=geo(pl,cfg()),r=pl.getBoundingClientRect();
+      drag={id:e.pointerId,v,sx:e.clientX,sy:e.clientY,ox:e.clientX-r.left-g.left,oy:e.clientY-r.top-g.top,moved:false};
+      try{v.setPointerCapture(e.pointerId)}catch(_){}
+      e.preventDefault()});
+    pl.addEventListener("pointermove",e=>{
+      if(!drag||e.pointerId!==drag.id)return;
+      if(!drag.moved){if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<5)return;drag.moved=true;pl.setAttribute("data-pdrag","")}
+      const c=cfg(),g=geo(pl,c),r=pl.getBoundingClientRect(),fx=g.W-g.side,fy=g.H-g.side;
+      c.x=fx>0?clamp((e.clientX-r.left-drag.ox)/fx*100,0,100):0;
+      c.y=fy>0?clamp((e.clientY-r.top-drag.oy)/fy*100,0,100):0;
+      applyPip();push(false)});
+    const end=e=>{
+      if(!drag||e.pointerId!==drag.id)return;const d=drag;drag=null;pl.removeAttribute("data-pdrag");
+      try{d.v.releasePointerCapture(d.id)}catch(_){}
+      if(d.moved){e.stopPropagation();save();push(true)}};   /* ドラッグ後の指離しを「ダブルタップでハート」に数えない */
+    pl.addEventListener("pointerup",end,true);pl.addEventListener("pointercancel",end,true);
+    pl.addEventListener("wheel",e=>{
+      const v=e.target.closest&&e.target.closest("#stage video.pip");if(!v)return;e.preventDefault();
+      const c=cfg();c.s=clamp(c.s+(e.deltaY<0?2:-2),10,50);applyPip();save();push(true);const s=$("#pps");if(s)s.value=c.s},{passive:false});
+  }
+  /* ノイズ除去スイッチ */
+  const nb=$("#nsw");
+  if(nb){nb.checked=ncOn();
+    nb.onchange=async()=>{
+      localStorage.setItem("ncMic",nb.checked?"1":"0");
+      try{if(room)room.options.audioCaptureDefaults=ncOpts()}catch(e){}
+      try{
+        const lp=room?.localParticipant,pub=lp?.getTrackPublication(Track.Source.Microphone);
+        if(pub?.track){const live=lp.isMicrophoneEnabled;await lp.unpublishTrack(pub.track,true);if(live)await lp.setMicrophoneEnabled(true,ncOpts())}   /* 取り直して設定を反映 */
+      }catch(e){toast("切替できません: "+(e.message||e))}
+      toast(nb.checked?"ノイズ除去 ON":"ノイズ除去 OFF",1800);try{updBar();updParts()}catch(e){}}}
+  applyPip()}
+
+/* 配信者の設定UI（ダッシュボード「画面レイアウト」の下に追加） */
+function pipUi(){
+  const el=$("#dly");if(!el||$("#pipui"))return;const c=cfg();
+  const sl='style="flex:1;padding:0;border:0;background:none;accent-color:var(--pri)"';
+  const d=document.createElement("div");d.id="pipui";d.style.marginTop="10px";
+  d.innerHTML=`<div class="row"><b>📺 共有中の配信者の小窓（正方形）</b></div>
+  <div class="row"><span style="width:104px">小窓の大きさ</span><input type="range" id="pps" min="10" max="50" value="${c.s}" ${sl}></div>
+  <div class="row"><span style="width:104px">位置</span><button type="button" class="btn" data-pp="0,10">↖</button><button type="button" class="btn" data-pp="100,10">↗</button><button type="button" class="btn" data-pp="0,78">↙</button><button type="button" class="btn" data-pp="100,78">↘</button><button type="button" class="btn" id="ppr">初期化</button></div>
+  <p class="mu" style="font-size:12px;margin:4px 0 0">画面共有・動画共有中は、配信画面に出る小窓をドラッグして好きな場所へ動かせます（PCはホイールで大きさも変更可）。共有を終えると自動で通常のカメラ表示に戻ります。</p>`;
+  el.append(d);
+  const set=p=>{Object.assign(cfg(),p);save();applyPip();sendStby()};
+  $("#pps").oninput=e=>set({s:+e.target.value});
+  d.querySelectorAll("[data-pp]").forEach(b=>b.onclick=()=>{const[x,y]=b.dataset.pp.split(",").map(Number);set({x,y})});
+  $("#ppr").onclick=()=>{X.pip=norm(null);save();applyPip();sendStby();$("#pps").value=X.pip.s}}
+const _dLy=dLy;dLy=function(){_dLy.apply(this,arguments);try{pipUi()}catch(e){console.warn(e)}};
+
+const _os3=openStream;openStream=async function(){const r=await _os3.apply(this,arguments);try{pipInit()}catch(e){console.warn(e)}return r};
 })();
 </script><script>
 if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
