@@ -1473,6 +1473,17 @@ const sv=()=>{try{localStorage.setItem("lg",JSON.stringify(G))}catch(e){}};
 let rl=false,dimEl=null,dimT=null;
 const camT=()=>{const t=room?.localParticipant?.getTrackPublication(Track.Source.Camera)?.videoTrack;return t?.getProcessor?.()?.srcTrack||(t&&rawTrack(t))||null};
 const capOf=()=>{try{return camT()?.getCapabilities?.()||{}}catch(e){return{}}};
+/* ライトON/OFF：加工前のカメラ・配信中のカメラの両方に順番に試す（どちらかで通ればOK） */
+async function torchSet(on){
+  const lp=room?.localParticipant,pub=lp?.getTrackPublication(Track.Source.Camera),t=pub?.videoTrack;
+  if(!t)throw new Error("先にカメラをオンにしてください");
+  const list=[];const a=t.getProcessor?.()?.srcTrack,b=rawTrack(t);if(a)list.push(a);if(b&&b!==a)list.push(b);
+  let err=null;
+  for(const tr of list){
+    try{await tr.applyConstraints({advanced:[{torch:on}]});return true}catch(e){err=e}
+    try{await tr.applyConstraints({torch:on});return true}catch(e){err=e}
+  }
+  throw err||new Error("対応するカメラがありません")}
 const home=()=>document.fullscreenElement||document.webkitFullscreenElement||document.body;
 
 /* 画面ライト（リングライト）：自分の画面の縁を光らせて顔を照らす。配信映像には映らない */
@@ -1500,9 +1511,6 @@ function dimOn(){
   const upd=()=>{const t=$("#dimtx");if(t)t.innerHTML=`🔴 配信中　${$("#up")?.textContent||""}<br>同接 ${$("#vc")?.textContent||0}　❤ ${lkShown}<br><small>画面をタップすると戻ります</small>`};
   e.onclick=dimOff;dimT=setInterval(upd,1000);upd()}
 function dimOff(){clearInterval(dimT);dimT=null;dimEl?.remove();dimEl=null}
-
-/* ライトの自動つけ直し（カメラが再起動してもライトが消えたままにならない） */
-setInterval(()=>{try{if(!nvTorch||!isHost||!room)return;const t=camT();if(t&&t.getSettings().torch===false)t.applyConstraints({advanced:[{torch:true}]}).catch(()=>{nvTorch=false})}catch(e){}},2000);
 
 /* 電池が少なくなったら配信者に知らせる */
 if(navigator.getBattery)navigator.getBattery().then(b=>{
@@ -1540,7 +1548,7 @@ function lgInit(){
       if(!d.isConnected)return;
       const c=capOf(),z=c.zoom;let zv=1;try{zv=camT().getSettings().zoom||z?.min||1}catch(e){}
       d.innerHTML='<b>💡 ライト・カメラ調整</b>'
-       +`<div class="row" style="margin-top:6px">${c.torch?`<button type="button" class="btn ${nvTorch?"pri":""}" id="lgt">🔦 背面ライト ${nvTorch?"ON":"OFF"}</button>`:'<span class="mu" style="font-size:12px">🔦 この端末・カメラは背面ライト非対応です</span>'}</div>`
+       +`<div class="row" style="margin-top:6px"><button type="button" class="btn ${nvTorch?"pri":""}" id="lgt">🔦 背面ライト ${nvTorch?"ON":"OFF"}</button></div>${c.torch?"":'<div class="mu" style="font-size:12px;margin-top:4px">※ 今のカメラは「ライト非対応」と報告しています（前面カメラの可能性）。背面カメラに切り替えて試してください。</div>'}`
        +'<hr style="border:0;border-top:1px solid var(--ln);margin:8px 0">'
        +`<div class="row"><button type="button" class="btn ${rl?"pri":""}" id="lgr">◯ 画面ライト ${rl?"ON":"OFF"}</button><span class="mu" style="font-size:12px">画面の縁で顔を照らす（配信には映りません）</span></div>`
        +rg("明るさ","lgb",0,100,1,G.rb)+rg("色あい","lgw",-100,100,1,G.rw)+rg("太さ","lgh",5,100,1,G.rt)
@@ -1551,7 +1559,7 @@ function lgInit(){
        +`<div class="row" style="margin-top:8px"><button type="button" class="btn ${G.grid?"pri":""}" id="lgg">▦ 構図グリッド</button><button type="button" class="btn" id="lgd">🌑 画面を暗く</button></div>`
        +'<div style="margin-top:8px"><span class="mu" style="font-size:12px">🎙 マイクレベル</span><div style="height:8px;background:var(--p2);border-radius:4px;overflow:hidden;margin-top:2px"><i id="mlb" style="display:block;height:100%;width:0"></i></div><div class="mu" id="mlt" style="font-size:12px"></div></div>'
        +'<p class="mu" style="font-size:12px;margin:6px 0 0">背面ライトはスマホの仕様で明るさの段階調整ができません。代わりに「画面ライト」を調整してください。</p>';
-      const t=$("#lgt");if(t)t.onclick=()=>{nvTorch=!nvTorch;camT().applyConstraints({advanced:[{torch:nvTorch}]}).catch(()=>{nvTorch=false;toast("ライトを点けられません")}).finally(draw);draw()};
+      const t=$("#lgt");if(t)t.onclick=async()=>{const want=!nvTorch;try{await torchSet(want);nvTorch=want}catch(e){nvTorch=false;toast("ライトを切り替えられません: "+(e&&(e.name?e.name+" ":"")+(e.message||e)),7000)}draw()};
       $("#lgr").onclick=()=>{rl=!rl;rlApply();draw()};
       $("#lgb").oninput=e=>{G.rb=+e.target.value;sv();rlApply()};
       $("#lgw").oninput=e=>{G.rw=+e.target.value;sv();rlApply()};
