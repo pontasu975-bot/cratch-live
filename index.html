@@ -2020,7 +2020,15 @@ document.addEventListener("click",async function(e){
   if(got)return T("すでにアプリを取得済みです。ホーム画面のアイコンから開いてください",6000);
   /* 3) 手動で追加する方法を案内 */
   var ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
-  T(ios?"共有ボタン →「ホーム画面に追加」を選んでください":"ブラウザのメニュー（︙）→「アプリをインストール」または「ホーム画面に追加」を選んでください",8000)});
+  /* 4) インストールの条件（manifest・アイコン・sw.js）を点検して、足りないものを表示 */
+  var p=[];
+  try{var r=await fetch("manifest.webmanifest",{cache:"no-store"});
+    if(!r.ok)p.push("manifest.webmanifest が見つかりません("+r.status+")");
+    else{var m=await r.json(),ic=m.icons||[];for(var i=0;i<ic.length;i++){try{var q=await fetch(ic[i].src,{cache:"no-store"});if(!q.ok)p.push(ic[i].src+" が見つかりません("+q.status+")")}catch(x){p.push(ic[i].src+" を読み込めません")}}}}
+  catch(x){p.push("manifest.webmanifest を読み込めません")}
+  try{var g=await navigator.serviceWorker.getRegistration();if(!g)p.push("sw.js が登録されていません")}catch(x){p.push("sw.js を使えません")}
+  if(p.length)return T("インストールできない原因： "+p.join(" ／ "),15000);
+  T(ios?"共有ボタン →「ホーム画面に追加」を選んでください":"条件は満たしています。ブラウザのメニュー（︙）→「アプリをインストール」を選んでください。メニューに無い場合は、すでにインストール済みの可能性があります（ホーム画面を確認してください）",12000)});
 })();
 (function(){var ev;
 addEventListener("beforeinstallprompt",function(e){e.preventDefault();ev=e;window.__instEv=e;if(sessionStorage.getItem("instNo"))return;
