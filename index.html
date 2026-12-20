@@ -2034,38 +2034,76 @@ const _os7=openStream;openStream=async function(){const r=await _os7.apply(this,
 const _lv7=leave;leave=async function(){document.getElementById("csp")?.remove();return _lv7.apply(this,arguments)};
 })();
 
-/* ===== Androidの「戻る」で1つ前の画面に戻る（履歴を積む） ===== */
+/* ===== Androidの「戻る」で1つ前の画面に戻る（履歴を積む）／配信者は配信を止めずに戻れる ===== */
 (()=>{
-let popping=false,curView="home";
+let popping=false,curView="home",keep=false,bg=null,chain=Promise.resolve();
 const cs=()=>(history.state&&history.state.v)||null,url=()=>location.pathname+location.search;
 const put=(v,id,rep)=>{try{history[rep?"replaceState":"pushState"]({v,id},"",url())}catch(e){}};
+const st=document.createElement("style");
+st.textContent="#bgbar{position:fixed;left:8px;right:8px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:97;display:flex;gap:8px;align-items:center;background:var(--p2);border:1px solid var(--red);border-radius:12px;padding:8px 10px;box-shadow:0 4px 18px #000a}#bgbar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}";
+document.head.append(st);
+
+/* 配信を裏で続けている間は、画面を離れても接続を切らない */
+const _lvK=leave;leave=async function(){if(keep)return;return _lvK.apply(this,arguments)};
+const _fcK=flowC;flowC=function(){if(!document.querySelector("#flow"))return;return _fcK.apply(this,arguments)};
+
+function barShow(){
+  document.getElementById("bgbar")?.remove();if(!bg)return;
+  const b=document.createElement("div");b.id="bgbar";
+  b.innerHTML='<span>🔴 配信中：<b></b></span><button type="button" class="btn pri" id="bgb1">配信に戻る</button><button type="button" class="btn red" id="bgb2">終了</button>';
+  b.querySelector("b").textContent=bg.title||"";document.body.append(b);
+  b.querySelector("#bgb1").onclick=()=>restore(true);
+  b.querySelector("#bgb2").onclick=endBg}
+async function minimize(){
+  if(bg||!(cur&&isHost&&room&&room.state==="connected"))return;
+  /* 配信がすでに終了している場合（終了ボタンから来た場合）は裏で続けない */
+  try{const r=await Promise.race([sb.from("streams").select("status").eq("id",cur.id).maybeSingle(),new Promise(ok=>setTimeout(()=>ok(null),1500))]);
+    if(r&&r.data&&r.data.status!=="live")return}catch(e){}
+  const f=document.createDocumentFragment();while(app.firstChild)f.append(app.firstChild);
+  bg={id:cur.id,title:cur.title,frag:f};keep=true}
+function restore(push){
+  if(!bg)return;const f=bg.frag,id=bg.id;bg=null;keep=false;document.getElementById("bgbar")?.remove();
+  app.innerHTML="";app.append(f);curView="stream";
+  if(push&&cs()!=="stream")put("stream",id);
+  try{renderChat();updParts();updBar();applyStby();applyMirror();renderXv()}catch(e){}}
+async function endBg(){
+  if(!bg||!confirm("配信を終了しますか？"))return;
+  const id=bg.id;
+  try{await sb.from("streams").update({status:"ended",ended_at:new Date().toISOString()}).eq("id",id)}catch(e){}
+  bg=null;keep=false;document.getElementById("bgbar")?.remove();
+  await leave();try{loadStreams()}catch(e){}toast("配信を終了しました")}
+
 const _vh=viewHome,_os=openStream,_va=viewAdmin,_au=viewAuth;
 viewHome=async function(){
   if(!popping){
     if(!cs())put("home",null,true);
-    else if(cs()!=="home"){history.back();return}}   /* 画面を離れる操作は「戻る」と同じ扱いにして履歴をそろえる */
-  curView="home";return _vh.apply(this,arguments)};
+    else if(cs()!=="home"){history.back();return}}
+  curView="home";const r=await _vh.apply(this,arguments);if(bg)barShow();return r};
 openStream=async function(id){
+  if(bg){if(bg.id===id){restore(!popping);return}      /* 自分の配信に入り直す＝裏にあった画面に戻す */
+    bg=null;keep=false;document.getElementById("bgbar")?.remove()}
   if(!popping)put("stream",id,cs()==="stream");
   curView="stream";return _os.apply(this,arguments)};
 viewAdmin=async function(){
   if(!popping&&cs()!=="admin")put("admin");
-  curView="admin";return _va.apply(this,arguments)};
+  curView="admin";const r=await _va.apply(this,arguments);if(bg)barShow();return r};
 viewAuth=function(msg,edit){
   if(edit){if(!popping&&cs()!=="auth")put("auth");curView="auth"}
   return _au.apply(this,arguments)};
-addEventListener("popstate",async e=>{
+
+async function pop(e){
   if(!me)return;
-  const st=e.state||{},v=st.v||"home";
-  if(curView==="stream"&&v!=="stream"&&isHost&&room&&room.state==="connected"){
-    if(!confirm("配信中です。この画面を離れると配信が止まります。離れますか？")){put("stream",cur&&cur.id);return}}
+  const s=e.state||{},v=s.v||"home";
+  if(curView==="stream"&&v!=="stream")await minimize();
   popping=true;
   try{
-    if(v==="stream"&&st.id)await openStream(st.id);
+    if(v==="stream"&&s.id)await openStream(s.id);
     else if(v==="admin")await viewAdmin();
     else await viewHome()}
   catch(err){console.warn(err)}
-  finally{popping=false}});
+  finally{popping=false}
+  if(bg&&curView!=="stream")barShow()}
+addEventListener("popstate",e=>{chain=chain.then(()=>pop(e)).catch(()=>{})});
 })();
 </script><script>
 if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").then(function(r){try{r.update()}catch(e){}}).catch(function(){})});
