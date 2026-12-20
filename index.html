@@ -137,9 +137,10 @@ html,body{overscroll-behavior-y:none}
 #imgl{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden}
 .imgit{position:absolute;transform:translate(-50%,-50%);user-select:none;-webkit-user-select:none}
 .imgit img{display:block;width:100%;height:auto;pointer-events:none;-webkit-user-drag:none}
-.imgit .ix,.imgit .ir{display:none}
+.imgit .ix,.imgit .ir{display:none!important}
+#imgl:not([data-h]) .imgit{outline:none!important;pointer-events:none!important;cursor:default!important}
 #imgl[data-h] .imgit{pointer-events:auto;touch-action:none;cursor:grab;outline:1.5px dashed #ffffffb0}
-#imgl[data-h] .imgit .ix,#imgl[data-h] .imgit .ir{display:grid}
+#imgl[data-h] .imgit .ix,#imgl[data-h] .imgit .ir{display:grid!important}
 .imgit .ix{position:absolute;top:-13px;right:-13px;width:30px;height:30px;border-radius:50%;background:#e91e63;color:#fff;place-items:center;font-size:15px;cursor:pointer;border:0;padding:0}
 .imgit .ir{position:absolute;bottom:-13px;right:-13px;width:30px;height:30px;border-radius:50%;background:#000c;color:#fff;place-items:center;font-size:14px;cursor:nwse-resize;touch-action:none;font-style:normal}
 </style></head>
@@ -1719,17 +1720,22 @@ window.imgClear=function(){X.imgs=[];IMGS.clear();imgRender();sendStby();toast("
 function imgRender(){
   const pl=$("#player");if(!pl)return;
   let L=$("#imgl");if(!L){L=document.createElement("div");L.id="imgl";pl.append(L)}
-  L.toggleAttribute("data-h",!!isHost);
+  const H=!!isHost&&!!cur&&!!me&&cur.host_id===me.id;L.toggleAttribute("data-h",H);
   const list=(X.imgs||[]).filter(m=>IMGS.has(m.id)),keep=new Set(list.map(m=>m.id));
   [...L.children].forEach(c=>{if(!keep.has(c.dataset.id))c.remove()});
   list.forEach(m=>{
     let it=[...L.children].find(c=>c.dataset.id===m.id);
     if(!it){
       it=document.createElement("div");it.className="imgit";it.dataset.id=m.id;
-      it.innerHTML='<img alt="" draggable="false"><button type="button" class="ix" aria-label="消す">✕</button><i class="ir" aria-label="大きさ">◢</i>';
+      it.innerHTML='<img alt="" draggable="false">';
       it.querySelector("img").src=IMGS.get(m.id);
-      const x=it.querySelector(".ix");x.onpointerdown=e=>e.stopPropagation();x.onclick=()=>imgDel(m.id);
       L.append(it)}
+    const hasCtl=!!it.querySelector(".ix");
+    if(H&&!hasCtl){
+      it.insertAdjacentHTML("beforeend",'<button type="button" class="ix" aria-label="消す">✕</button><i class="ir" aria-label="大きさ">◢</i>');
+      const x=it.querySelector(".ix");x.onpointerdown=e=>e.stopPropagation();x.onclick=()=>imgDel(m.id)}
+    else if(!H&&hasCtl)it.querySelectorAll(".ix,.ir").forEach(e=>e.remove());
+    const im=it.querySelector("img");if(im&&im.src!==IMGS.get(m.id))im.src=IMGS.get(m.id);
     it.style.left=m.x+"%";it.style.top=m.y+"%";it.style.width=m.w+"%"})}
 
 /* 受信（視聴者：画像データの受け取り／配信者：再送リクエストへの応答） */
@@ -1793,8 +1799,124 @@ setInterval(()=>{
   if(room&&room!==iHook){iHook=room;room.on(RoomEvent.DataReceived,imgOn)}
   try{if(cur&&(X.imgs||[]).length){imgRender();reqMissing()}}catch(e){}},700);
 })();
+
+/* ===== 🔍 Google検索（小窓）===== */
+(()=>{
+const st=document.createElement("style");
+st.textContent="#gsp{position:fixed;right:8px;top:calc(56px + env(safe-area-inset-top));width:min(320px,calc(100vw - 16px));z-index:60;background:var(--p1);border:1px solid var(--ln);border-radius:10px;padding:10px;box-shadow:0 6px 24px #000a}#gsp h4{margin:0 0 8px;font-size:14px;display:flex;justify-content:space-between;align-items:center}#gsp h4 button{background:none;border:0;color:var(--mu);font-size:18px;cursor:pointer;padding:0 4px}#gsp .gr{display:flex;gap:6px}#gsp small{display:block;margin-top:6px;color:var(--mu);font-size:11px}";
+document.head.append(st);
+function go(q){
+  q=String(q||"").trim();if(!q)return;
+  const u="https://www.google.com/search?q="+encodeURIComponent(q);
+  const w=window.open(u,"gsearch","popup=yes,width=460,height=680,left="+Math.max(0,(screen.availWidth||800)-480)+",top=60");
+  if(!w){toast("小窓がブロックされました。ポップアップを許可してください");return}
+  try{w.opener=null;w.focus()}catch(e){}}
+function panel(){
+  let p=document.getElementById("gsp");
+  if(p){p.remove();return}
+  p=document.createElement("div");p.id="gsp";
+  p.innerHTML='<h4><span>🔍 Google検索</span><button type="button" aria-label="閉じる">✕</button></h4><div class="gr"><input id="gsq" type="search" placeholder="検索ワード" autocomplete="off" enterkeyhint="search"><button type="button" class="btn pri" id="gsg">検索</button></div><small>検索結果は小さな別ウィンドウで開きます（自分だけに表示・配信には映りません）</small>';
+  (document.fullscreenElement||document.webkitFullscreenElement||document.body).append(p);
+  p.querySelector("h4 button").onclick=()=>p.remove();
+  const q=p.querySelector("#gsq");
+  q.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();go(q.value)}});
+  p.querySelector("#gsg").onclick=()=>go(q.value);
+  setTimeout(()=>q.focus(),50)}
+function addBtn(){
+  const c=document.querySelector(".ctl");if(!c||c.querySelector("#gsb"))return;
+  const b=document.createElement("button");b.id="gsb";b.type="button";b.setAttribute("aria-label","Google検索");b.textContent="🔍";b.onclick=panel;
+  c.insertBefore(b,c.firstChild)}
+const _os9=openStream;openStream=async function(){const r=await _os9.apply(this,arguments);try{addBtn()}catch(e){}return r};
+const _lv9=leave;leave=async function(){document.getElementById("gsp")?.remove();return _lv9.apply(this,arguments)};
+})();
+
+/* ===== 👥 大画面でも参加者を表示 ＋ ⏺ アプリ内録画（メニュー・コメントは映らず、声はきれいに入る）===== */
+(()=>{
+const st=document.createElement("style");
+st.textContent="#pstrip{position:absolute;right:8px;bottom:64px;z-index:4;display:none;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:none;max-width:48%}#player[data-fs] #pstrip,#player:fullscreen #pstrip,body.xth #pstrip{display:flex}#pstrip div{background:#000b;border:2px solid transparent;border-radius:999px;padding:2px 10px 2px 4px;font-size:13px;display:flex;align-items:center;gap:6px;max-width:100%}#pstrip div.sp{border-color:#00e676}#pstrip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#pstrip .av{width:22px;height:22px;font-size:13px}#rcb.rec{background:#eb0400!important;color:#fff}";
+document.head.append(st);
+
+function renderStrip(){
+  const pl=$("#player");if(!pl||!room||!cur)return;
+  let s=$("#pstrip");if(!s){s=document.createElement("div");s.id="pstrip";pl.append(s)}
+  const all=[room.localParticipant,...room.remoteParticipants.values()].sort((a,b)=>(b.identity===cur.host_id)-(a.identity===cur.host_id));
+  const sp=new Set(all.filter(p=>p.isSpeaking&&p.isMicrophoneEnabled).map(p=>p.identity));
+  const MAX=8;
+  s.innerHTML=all.slice(0,MAX).map(p=>`<div class="${sp.has(p.identity)?"sp":""}"><i class="av">${ico(icon(p.identity))}</i><span>${esc(name(p.identity))}${p.identity===cur.host_id?" 👑":""}${p.isMicrophoneEnabled?" 🎙":""}</span></div>`).join("")+(all.length>MAX?`<div><span>他 ${all.length-MAX}人</span></div>`:"")}
+const _up9=updParts;updParts=function(){_up9.apply(this,arguments);try{renderStrip()}catch(e){}};
+const _us9=updSpeaking;updSpeaking=function(){_us9.apply(this,arguments);try{renderStrip()}catch(e){}};
+setInterval(()=>{try{if(cur&&room)renderStrip()}catch(e){}},2500);
+
+/* --- 録画 --- */
+let rec=null;
+const pickMime=()=>{if(!window.MediaRecorder)return"";return["video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(t=>MediaRecorder.isTypeSupported(t))||""};
+function audioTracks(){
+  const out=[];if(!room)return out;
+  [room.localParticipant,...room.remoteParticipants.values()].forEach(p=>{
+    const pubs=p.trackPublications||p.tracks;if(!pubs||!pubs.forEach)return;
+    pubs.forEach(pub=>{const t=pub.track;if(t&&t.kind==="audio"&&t.mediaStreamTrack&&t.mediaStreamTrack.readyState==="live")out.push(t.mediaStreamTrack)})});
+  return out}
+async function recStart(){
+  const pl=$("#player");
+  if(!pl||!room)return;
+  if(!window.MediaRecorder)return toast("この端末のブラウザは録画に未対応です");
+  const r=pl.getBoundingClientRect(),k=Math.min(1,1280/Math.max(r.width,r.height));
+  const W=Math.max(2,Math.round(r.width*k/2)*2),H=Math.max(2,Math.round(r.height*k/2)*2);
+  const cv=document.createElement("canvas");cv.width=W;cv.height=H;const g=cv.getContext("2d");
+  const ac=new(window.AudioContext||window.webkitAudioContext)();try{await ac.resume()}catch(e){}
+  const dest=ac.createMediaStreamDestination(),srcs=new Map();
+  const sync=()=>audioTracks().forEach(t=>{if(srcs.has(t.id))return;try{const s=ac.createMediaStreamSource(new MediaStream([t]));s.connect(dest);srcs.set(t.id,s)}catch(e){}});
+  sync();
+  const draw=()=>{
+    const p=$("#player");if(!p)return;
+    const pr=p.getBoundingClientRect();if(pr.width<2||pr.height<2)return;
+    const sx=W/pr.width,sy=H/pr.height;
+    g.globalAlpha=1;g.fillStyle="#000";g.fillRect(0,0,W,H);
+    p.querySelectorAll("#stage video,#imgl img").forEach(v=>{
+      const cs=getComputedStyle(v);if(cs.display==="none"||cs.visibility==="hidden")return;
+      const b=v.getBoundingClientRect();if(b.width<2||b.height<2)return;
+      const isV=v.tagName==="VIDEO",vw=isV?v.videoWidth:v.naturalWidth,vh=isV?v.videoHeight:v.naturalHeight;
+      if(!vw||!vh||(isV&&v.readyState<2))return;
+      const cover=cs.objectFit==="cover",sc=cover?Math.max(b.width/vw,b.height/vh):Math.min(b.width/vw,b.height/vh);
+      const dw=vw*sc,dh=vh*sc,cx=b.left-pr.left+b.width/2,cy=b.top-pr.top+b.height/2;
+      g.save();g.globalAlpha=+cs.opacity||1;
+      if(cover){g.beginPath();g.rect((b.left-pr.left)*sx,(b.top-pr.top)*sy,b.width*sx,b.height*sy);g.clip()}
+      g.translate(cx*sx,cy*sy);if(/^matrix\(-1/.test(cs.transform))g.scale(-1,1);
+      try{g.drawImage(v,-dw*sx/2,-dh*sy/2,dw*sx,dh*sy)}catch(e){}
+      g.restore()});
+    if(stby.on){g.fillStyle="#000";g.fillRect(0,0,W,H);g.fillStyle="#fff";g.font="bold "+Math.round(W/16)+"px sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillText(stby.text||"",W/2,H/2)}
+  };
+  draw();
+  const mime=pickMime(),vs=cv.captureStream(30);
+  const ms=new MediaStream([...vs.getVideoTracks(),...dest.stream.getAudioTracks()]);
+  let mr;try{mr=new MediaRecorder(ms,mime?{mimeType:mime,videoBitsPerSecond:4e6,audioBitsPerSecond:128e3}:undefined)}catch(e){try{mr=new MediaRecorder(ms)}catch(e2){ac.close();return toast("録画を開始できません")}}
+  const chunks=[];mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  const t0=Date.now();
+  const iv=setInterval(draw,33),sv=setInterval(sync,1500),
+    tv=setInterval(()=>{const b=$("#rcb");if(b){const t=Math.floor((Date.now()-t0)/1e3);b.textContent="⏹ "+String(t/60|0).padStart(2,"0")+":"+String(t%60).padStart(2,"0")}},500);
+  mr.onstop=()=>{
+    clearInterval(iv);clearInterval(sv);clearInterval(tv);try{ac.close()}catch(e){}
+    const b=$("#rcb");if(b){b.textContent="⏺";b.classList.remove("rec")}
+    rec=null;
+    if(!chunks.length)return toast("録画データがありません");
+    const type=mr.mimeType||mime||"video/webm",blob=new Blob(chunks,{type}),a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);a.download="cratchlive-rec-"+Date.now()+"."+(/mp4/.test(type)?"mp4":"webm");
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    toast("録画を保存しました（ダウンロード/ファイルを確認）",6000)};
+  mr.start(1000);rec={mr};
+  const b=$("#rcb");if(b){b.classList.add("rec");b.textContent="⏹ 00:00"}
+  toast("録画開始：配信の映像と音声だけを録画します（メニュー・コメントは映りません）",5000)}
+function recStop(){try{rec&&rec.mr.state!=="inactive"&&rec.mr.stop()}catch(e){}}
+function addRecBtn(){
+  const c=document.querySelector(".ctl");if(!c||c.querySelector("#rcb"))return;
+  const b=document.createElement("button");b.id="rcb";b.type="button";b.setAttribute("aria-label","録画");b.textContent=rec?"⏹":"⏺";
+  b.onclick=()=>{rec?recStop():recStart().catch(e=>toast("録画できません: "+(e.message||e)))};
+  c.insertBefore(b,c.firstChild)}
+const _os8=openStream;openStream=async function(){const r=await _os8.apply(this,arguments);try{addRecBtn()}catch(e){}return r};
+const _lv8=leave;leave=async function(){recStop();return _lv8.apply(this,arguments)};
+})();
 </script><script>
-if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
+if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").then(function(r){try{r.update()}catch(e){}}).catch(function(){})});
 (function(){var ev;
 addEventListener("beforeinstallprompt",function(e){e.preventDefault();ev=e;if(sessionStorage.getItem("instNo"))return;
 var d=document.createElement("div");d.className="inst";d.innerHTML='<span>アプリとして追加</span><button class="btn pri">インストール</button><button class="btn x" aria-label="閉じる">✕</button>';
