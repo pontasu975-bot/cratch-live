@@ -2,6 +2,14 @@
 <html lang="ja"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#18181b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cratch">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Cratch Live</title>
 <style>
 :root{--bg:#0e0e10;--p1:#18181b;--p2:#1f1f23;--ln:#2f2f35;--tx:#efeff1;--mu:#adadb8;--pri:#ff4d9d;--red:#eb0400;color-scheme:dark}
@@ -102,6 +110,8 @@ table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-top:1px soli
 #stt{padding:8px 11px}
 .icons{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}.ic{background:var(--p2);border:2px solid transparent;border-radius:8px;font-size:22px;padding:6px 0;cursor:pointer}.ic.on{border-color:var(--pri)}.av{font-size:16px}
 #cqm{position:fixed;left:12px;right:12px;top:calc(64px + env(safe-area-inset-top));z-index:90;background:var(--p1);border:1px solid var(--ln);border-radius:12px;padding:12px;box-shadow:0 8px 30px #000a;max-height:60vh;overflow:auto}#cqm .r{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--ln)}#cqm .r span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.inst{position:fixed;left:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:98;display:flex;gap:6px;align-items:center;background:var(--p2);border:1px solid var(--pri);border-radius:999px;padding:4px 6px 4px 14px;box-shadow:0 4px 18px #000a}.inst .btn{padding:6px 12px}.inst .x{background:none;padding:6px 8px;color:var(--mu)}
+html,body{overscroll-behavior-y:none}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -188,7 +198,7 @@ function bindTop(){$("#home").onclick=viewHome;$("#me").onclick=()=>viewAuth("",
 async function leave(){
   if(chC){sb.removeChannel(chC);chC=null}
   if(room){room.disconnect();room=null}
-  clearInterval(stbyTimer);stby.on=false;mirOn=false;colReq=new Set();colOk=new Set();colState="idle";camFace="user";try{screen.orientation?.unlock?.()}catch(e){}X={pin:null,poll:null,ng:[],bn:[],slow:0,lk:0,gl:0};lkShown=0;lkPend=0;myVote=null;voters=new Map();clearInterval(upT);bgmShutdown();
+  clearInterval(stbyTimer);stby.on=false;mirOn=false;colReq=new Set();colOk=new Set();colState="idle";camFace="user";try{screen.orientation?.unlock?.()}catch(e){}X={pin:null,poll:null,ng:[],bn:[],slow:0,lk:0,gl:0,lay:null,mods:[]};lkShown=0;lkPend=0;myVote=null;voters=new Map();clearInterval(upT);bgmShutdown();
   cur=null;isHost=false;joinMode=null;chatLog=[];
 }
 async function viewHome(){
@@ -533,10 +543,10 @@ async function fitCamera(tr){
   fitBusy=false;
 }
 /* ===== ライブ機能：ハート/目標・投票・ピン・NG/BAN・スロー・レイド ===== */
-let X={pin:null,poll:null,ng:[],bn:[],slow:0,lk:0,gl:0},lkShown=0,lkPend=0,lkT=0,lkH=0,lastCm=0,upT=null,voters=new Map(),myVote=null;
+let X={pin:null,poll:null,ng:[],bn:[],slow:0,lk:0,gl:0,lay:null,mods:[]},lkShown=0,lkPend=0,lkT=0,lkH=0,lastCm=0,upT=null,voters=new Map(),myVote=null;
 function evSend(o,rel=true,to){if(!room||room.state!=="connected")return;o={...o,_i:Math.random().toString(36).slice(2,10)};const op={reliable:rel,topic:"ev"};if(to)op.destinationIdentities=[to];room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(o)),op).catch(()=>{});if(o.t==="lk"||o.t==="vote")bsend("ev",o,to)}
 function updLk(){const e=$("#lkt");if(e)e.textContent=lkShown;renderXv()}
-function applyX(x){if(!x)return;X={pin:x.pin||null,poll:x.poll||null,ng:x.ng||[],bn:x.bn||[],slow:x.slow||0,lk:x.lk||0,gl:x.gl||0};lkShown=Math.max(lkShown,X.lk);if(!X.poll)myVote=null;updLk()}
+function applyX(x){if(!x)return;X={pin:x.pin||null,poll:x.poll||null,ng:x.ng||[],bn:x.bn||[],slow:x.slow||0,lk:x.lk||0,gl:x.gl||0,lay:x.lay||null,mods:x.mods||[]};lkShown=Math.max(lkShown,X.lk);if(!X.poll)myVote=null;updLk()}
 function renderXv(){
   const el=$("#xv");if(!el)return;let h="";const P=X.poll;
   if(X.pin)h+=`<div class="xp">📌 <b>${esc(X.pin.n)}</b> ${esc(X.pin.b)}</div>`;
@@ -551,7 +561,7 @@ function onEv(pl,p){
   if(!d||!cur)return;
   if(d._i){if(seenSt.has(d._i))return;seenSt.add(d._i)}
   if(d.t==="lk"){const n=Math.min(50,Math.max(0,+d.n||0));for(let i=0;i<Math.min(n,3);i++)floatStamp("❤️");lkShown+=n;if(isHost){X.lk+=n;clearTimeout(lkH);lkH=setTimeout(sendStby,800)}updLk()}
-  else if(d.t==="vote"&&isHost&&p)tally(d.id,d.i,p.identity);
+  else if(d.t==="vote"&&isHost&&p)tally(d.id,d.i,p.identity);else if(d.t==="mod"&&isHost&&p)modAct(d,p);
   else if(d.t==="raid"&&!isHost&&p?.identity===cur.host_id){if(confirm("🚀 配信者が「"+String(d.title||"").slice(0,40)+"」へレイドします。移動しますか？"))openStream(d.id)}
 }
 async function xMenu(){
@@ -706,6 +716,95 @@ function bindHost(){
   $("#st").oninput=e=>{stby.text=e.target.value.slice(0,60);localStorage.setItem("stbyText",stby.text);applyStby();if(stby.on)sendStby()};
 }
 
+
+/* ===== 配信者ダッシュボード拡張 (cx1) ===== */
+let cnt={cm:0},pk=0,dT=null,dPrev=null,qPrev="",ntf=[],micG=1,scG=1,micGN=null,micDest=null,scene="normal",dSig="",pSig="";
+const SC={normal:["▶","通常",""],wait:["⏳","待機",""],break:["☕","休憩","休憩中です。少々お待ちください"],end:["🏁","終了","ご視聴ありがとうございました"]};
+function ntfAdd(t){ntf.unshift(new Date().toLocaleTimeString().slice(0,5)+" "+t);ntf=ntf.slice(0,30);dNtf()}
+const _toast=toast;toast=function(t,ms){_toast(t,ms);if(isHost&&cur){ntfAdd(t);navigator.vibrate?.(60)}};
+const _fc=flowC;flowC=function(c){cnt.cm++;if(isHost&&c.user_id!==me.id)ntfAdd("💬 "+name(c.user_id)+": "+String(c.body).slice(0,24));_fc(c)};
+const _hp=hostPanel;hostPanel=function(){return _hp()+dashHtml()};
+const _bh=bindHost;bindHost=function(){_bh();dashBind()};
+const _up=updParts;updParts=function(){_up();if(isHost)dMx()};
+const _ax=applyX;applyX=function(x){_ax(x);applyLay();modBtn()};
+const _lv=leave;leave=async function(){clearInterval(dT);dT=null;scene="normal";micGN=null;micG=1;micDest=null;dPrev=null;return _lv.apply(this,arguments)};
+addEventListener("offline",()=>{if(isHost)toast("⚠ ネットが切れました")});addEventListener("online",()=>{if(isHost)toast("ネットに再接続しました")});
+function dashHtml(){const ib='style="width:100%;background:var(--p2);border:1px solid var(--ln);border-radius:6px;padding:8px;color:inherit"';
+return `<div class="box" id="dash" style="margin-top:10px"><h3 style="margin:0 0 8px">📊 配信者ダッシュボード</h3><div id="dst"></div><div class="row" id="dsc" style="margin:8px 0"></div>
+<details><summary>🎚 音量ミキサー</summary><div id="dmx"></div></details>
+<details><summary>🖼 画面レイアウト（視聴者にも反映）</summary><div id="dly"></div></details>
+<details open><summary>📊 投票（リアルタイム）</summary><div id="dpr"></div><input id="pq" maxlength="60" placeholder="質問" ${ib}><div class="row" style="margin-top:4px"><input id="po1" maxlength="30" placeholder="選択肢1" style="flex:1"><input id="po2" maxlength="30" placeholder="選択肢2" style="flex:1"></div><div class="row" style="margin-top:4px"><input id="po3" maxlength="30" placeholder="選択肢3(任意)" style="flex:1"><button class="btn pri" id="pg">開始</button><button class="btn red" id="pe">終了</button></div></details>
+<details><summary>🛡 モデレーター</summary><div id="dmd"></div></details>
+<details><summary>🔔 通知</summary><div id="dnt" class="mu"></div></details>
+<details><summary>📝 配信者メモ（自分だけに表示）</summary><textarea id="dmm" rows="4" placeholder="進行メモ・告知など" ${ib}></textarea></details></div>`}
+function dashBind(){
+  cnt={cm:0};pk=0;dPrev=null;qPrev="";ntf=[];scene="normal";dSig="";pSig="";
+  dMx();dLy();dSc();dNtf();
+  const m=$("#dmm");m.value=localStorage.getItem("memo:"+cur.id)||"";m.oninput=()=>localStorage.setItem("memo:"+cur.id,m.value);
+  $("#pg").onclick=()=>{const q=$("#pq").value.trim(),o=["#po1","#po2","#po3"].map(s=>$(s).value.trim()).filter(Boolean);if(!q||o.length<2)return toast("質問と選択肢2つ以上が必要です");voters=new Map();myVote=null;X.poll={id:Date.now(),q:q.slice(0,60),o:o.map(x=>x.slice(0,30)),c:o.map(()=>0)};sendStby();renderXv();pSig=""};
+  $("#pe").onclick=()=>{X.poll=null;myVote=null;sendStby();renderXv();pSig=""};
+  clearInterval(dT);dT=setInterval(dTick,1000);dTick();
+}
+function dNtf(){const e=$("#dnt");if(e)e.innerHTML=ntf.length?ntf.map(esc).join("<br>"):"まだ通知はありません"}
+function dSc(){const e=$("#dsc");if(!e)return;const a=stby.on?scene:"normal";
+  e.innerHTML=Object.entries(SC).map(([k,v])=>`<button class="btn ${a===k?"pri":""}" data-s="${k}">${v[0]} ${v[1]}</button>`).join("");
+  e.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>setScene(b.dataset.s))}
+function setScene(k){scene=k;stby.on=k!=="normal";if(k==="wait")stby.text=localStorage.getItem("stbyText")||"まもなく開始します";else if(SC[k][2])stby.text=SC[k][2];applyStby();sendStby();updBar();dSc()}
+function dTick(){
+  if(!room||!cur||!isHost)return;
+  const rp=[...room.remoteParticipants.values()],ids=new Set(rp.map(p=>p.identity));pk=Math.max(pk,ids.size);
+  if(dPrev){ids.forEach(i=>{if(!dPrev.has(i))ntfAdd("👋 "+name(i)+" が入室")});dPrev.forEach(i=>{if(!ids.has(i))ntfAdd("🚪 "+name(i)+" が退室")})}dPrev=ids;
+  const q=room.localParticipant.connectionQuality||"unknown",QL={excellent:"🟢 良好",good:"🟢 良好",poor:"🟠 不安定",lost:"🔴 切断",unknown:"⚪ 計測中"};
+  if(q!==qPrev){if(q==="poor"||q==="lost")toast("⚠ 通信状態: "+QL[q]);qPrev=q}
+  const c=navigator.connection,net=(c?.rtt!=null?" / RTT "+c.rtt+"ms":"")+(c?.downlink?" / "+c.downlink+"Mbps":"");
+  $("#dst").innerHTML=`<div class="row" style="justify-content:space-around;text-align:center"><div>👁<br><b>${ids.size}</b><br><small class="mu">最大${pk}</small></div><div>💬<br><b>${cnt.cm}</b></div><div>❤<br><b>${lkShown}</b></div></div><div class="mu" style="margin-top:6px">通信: ${QL[q]||q}${net} / ${room.state}${navigator.onLine?"":" / オフライン"}</div>`;
+  const mt=room.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack;
+  if(micGN&&mt&&rawTrack(mt)!==micDest){micGN=null;micG=1;dMx();toast("マイクが再開されたため音量を100%に戻しました")}
+  const P=X.poll,ps=JSON.stringify(P);if(ps!==pSig){pSig=ps;const t=P?P.c.reduce((a,b)=>a+b,0)||1:1;
+    $("#dpr").innerHTML=P?`<b>${esc(P.q)}</b>`+P.o.map((o,i)=>`<div>${esc(o)}　${P.c[i]}票（${Math.round(P.c[i]/t*100)}%）<i style="display:block;height:6px;border-radius:3px;background:var(--pri);width:${P.c[i]/t*100}%"></i></div>`).join(""):'<div class="mu">投票は実施していません</div>'}
+  const ms=[...ids].join()+"|"+X.mods.join();if(ms!==dSig){dSig=ms;dMd()}
+}
+function dMx(){const el=$("#dmx");if(!el||!room)return;
+  const row=(l,v,mx,k)=>`<div class="row"><span style="width:104px">${l}</span><input type="range" min="0" max="${mx}" step=".05" value="${v}" data-m="${k}" style="flex:1;padding:0;border:0;background:none;accent-color:var(--pri)"></div>`;
+  const ps=[...room.remoteParticipants.values()].filter(p=>p.getTrackPublication(Track.Source.Microphone));
+  el.innerHTML=row("🎙 マイク",micG,2,"mic")+row("🎵 BGM",bcfg.vol,1,"bgm")+row("🖥 画面共有音",scG,1,"scr")+ps.map(p=>row("🤝 "+esc(icon(p.identity))+" "+esc(name(p.identity)),vols[p.identity]??1,1,"p:"+p.identity)).join("");
+  el.querySelectorAll("[data-m]").forEach(s=>s.oninput=()=>{const k=s.dataset.m,v=+s.value;
+    if(k==="bgm"){bcfg.vol=v;if(bgm.gain)bgm.gain.gain.value=v;const b=$("#bv");if(b)b.value=v}
+    else if(k==="mic")micSet(v);
+    else if(k==="scr"){scG=v;room.remoteParticipants.forEach(p=>p.setVolume(v,Track.Source.ScreenShareAudio))}
+    else{const id=k.slice(2);vols[id]=v;pOf(id)?.setVolume(v)}})}
+async function micSet(v){micG=v;if(micGN){micGN.gain.value=v;return}if(v===1)return;
+  try{const tr=room.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack;if(!tr)return toast("先にマイクをオンにしてください");
+    const c=new AudioContext();await c.resume();const s=c.createMediaStreamSource(new MediaStream([rawTrack(tr)])),g=c.createGain(),d=c.createMediaStreamDestination();
+    g.gain.value=v;s.connect(g);g.connect(d);micDest=d.stream.getAudioTracks()[0];await tr.replaceTrack(micDest);micGN=g}
+  catch(e){micG=1;dMx();toast("マイク音量を変えられません: "+(e.message||e))}}
+function dLy(){const el=$("#dly");if(!el)return;const l=X.lay||{r:25,o:0,d:""};
+  el.innerHTML=`<div class="row"><span style="width:104px">カメラの大きさ</span><input type="range" id="lr" min="15" max="85" value="${l.r}" style="flex:1;padding:0;border:0;background:none;accent-color:var(--pri)"></div>
+  <div class="row"><select id="ld" style="flex:1"><option value="">並び: 自動</option><option value="h">横並び</option><option value="v">縦並び</option></select><label class="row"><input type="checkbox" id="lo" style="width:auto"> カメラと画面を入替</label><button class="btn" id="lx">初期化</button></div>`;
+  $("#ld").value=l.d;$("#lo").checked=!!l.o;
+  const go=()=>{X.lay={r:+$("#lr").value,o:$("#lo").checked?1:0,d:$("#ld").value};applyLay();sendStby()};
+  $("#lr").oninput=go;$("#ld").onchange=go;$("#lo").onchange=go;$("#lx").onclick=()=>{X.lay=null;applyLay();sendStby();dLy()}}
+function applyLay(){let st=document.getElementById("layx");if(!st){st=document.createElement("style");st.id="layx";document.head.append(st)}const l=X.lay;
+  st.textContent=l?`#stage video.cam{flex:0 1 ${l.r}%!important;order:${l.o?2:0}}#stage video.screen{flex:1 1 ${100-l.r}%!important;order:${l.o?0:2}}#stage:not(:has(.screen)) video.cam{flex:1 1 100%!important}${l.d?`#stage{flex-direction:${l.d==="v"?"column":"row"}!important}`:""}`:""}
+function dMd(){const el=$("#dmd");if(!el||!room)return;
+  const rp=[...room.remoteParticipants.values()].filter(p=>!X.mods.includes(p.identity));
+  el.innerHTML=`<div class="row"><select id="mdsel" style="flex:1">${rp.map(p=>`<option value="${esc(p.identity)}">${esc(icon(p.identity))} ${esc(name(p.identity))}</option>`).join("")||"<option value=''>視聴者がいません</option>"}</select><button class="btn pri" id="mdg">権限を付与</button></div>`
+   +X.mods.map(id=>`<div class="row" style="margin-top:4px"><span style="flex:1">🛡 ${esc(icon(id))} ${esc(name(id))}</span><button class="btn" data-r="${esc(id)}">解除</button></div>`).join("")
+   +'<p class="mu" style="font-size:12px;margin:6px 0 0">モデレーターはNGワード追加・ユーザーBAN・スローモード設定ができます。</p>';
+  $("#mdg").onclick=()=>{const v=$("#mdsel").value;if(!v)return;X.mods=[...new Set([...X.mods,v])].slice(-10);sendStby();dSig="";ntfAdd("🛡 "+name(v)+" にモデレーター権限を付与")};
+  el.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{X.mods=X.mods.filter(x=>x!==b.dataset.r);sendStby();dSig="";ntfAdd("🛡 "+name(b.dataset.r)+" の権限を解除")})}
+function modAct(d,p){if(!X.mods.includes(p.identity))return;const v=String(d.v||"").trim();if(!v)return;
+  if(d.a==="ng")X.ng=[...X.ng,v.slice(0,30)].slice(-50);
+  else if(d.a==="bn"){const u=Object.values(profiles).find(x=>x.username===v);if(!u||u.id===me.id||X.mods.includes(u.id))return;X.bn=[...new Set([...X.bn,u.id])].slice(-50)}
+  else if(d.a==="slow")X.slow=Math.max(0,Math.min(300,+v||0));else return;
+  ntfAdd("🛡 "+name(p.identity)+" が操作: "+d.a+" "+v);sendStby();renderXv()}
+function modBtn(){const pl=$("#player");if(!pl||isHost||!me)return;let b=$("#mdb");
+  if(!X.mods.includes(me.id)){b?.remove();$("#mdp")?.remove();return}if(b)return;
+  b=document.createElement("button");b.id="mdb";b.className="btn";b.textContent="🛡";b.setAttribute("aria-label","モデレーター");b.style.cssText="position:absolute;left:8px;bottom:58px;z-index:7;padding:6px 10px";pl.append(b);
+  b.onclick=()=>{const m=$("#mdp");if(m)return m.remove();const d=document.createElement("div");d.id="mdp";d.className="box";d.style.cssText="position:absolute;left:8px;bottom:100px;z-index:9;width:min(270px,92%);margin:0";
+    d.innerHTML='<b>🛡 モデレーター</b><div class="row" style="margin-top:6px"><input id="mw" placeholder="NGワード" style="flex:1"><button class="btn" data-a="ng">追加</button></div><div class="row" style="margin-top:4px"><input id="mu" placeholder="BANするユーザー名" style="flex:1"><button class="btn" data-a="bn">BAN</button></div><div class="row" style="margin-top:4px"><input id="ms" type="number" min="0" max="300" placeholder="スロー秒(0で解除)" style="flex:1"><button class="btn" data-a="slow">設定</button></div>';
+    pl.append(d);d.querySelectorAll("[data-a]").forEach(x=>x.onclick=()=>{const a=x.dataset.a,v=$(a==="ng"?"#mw":a==="bn"?"#mu":"#ms").value;if(!String(v).trim())return;evSend({t:"mod",a,v:String(v).slice(0,40)},true,cur.host_id);toast("送信しました")})}}
+
 async function viewAdmin(){
   await leave();
   app.innerHTML=topbar()+`<div class="wrap"><div class="box"><h3>ユーザーを招待</h3><div class="row"><input id="ie" type="email" placeholder="メールアドレス" style="flex:2;min-width:180px"><input id="iu" placeholder="表示名" style="flex:1;min-width:120px" maxlength="24"><button class="btn pri" id="inv">招待メールを送る</button></div></div>
@@ -721,4 +820,14 @@ async function viewAdmin(){
     tr.querySelector(".r").onchange=upd;tr.querySelector(".s").onchange=upd;
     tr.querySelector(".del").onclick=async()=>{if(confirm(u.username+" を削除しますか？")&&await call({action:"delete",user_id:u.id}))viewAdmin()}});
 }
-</script></body></html>
+</script><script>
+if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
+(function(){var ev;
+addEventListener("beforeinstallprompt",function(e){e.preventDefault();ev=e;if(sessionStorage.getItem("instNo"))return;
+var d=document.createElement("div");d.className="inst";d.innerHTML='<span>アプリとして追加</span><button class="btn pri">インストール</button><button class="btn x" aria-label="閉じる">✕</button>';
+document.body.appendChild(d);
+d.querySelector(".pri").onclick=function(){d.remove();ev.prompt()};
+d.querySelector(".x").onclick=function(){d.remove();sessionStorage.setItem("instNo","1")}});
+addEventListener("appinstalled",function(){var d=document.querySelector(".inst");if(d)d.remove()})})();
+</script>
+</body></html>
