@@ -163,7 +163,7 @@ function viewAuth(msg="",edit=false){
   <input id="nm" maxlength="24" placeholder="名前" value="${esc(edit?me.username:localStorage.getItem("nm")||"")}" autocomplete="off">
   <div class="icons">${ICONS.map(i=>`<button type="button" class="ic" data-i="${i}">${i}</button>`).join("")}</div>
   <div class="row"><button type="button" class="btn" id="up">📷 写真から選ぶ</button><span id="pv"></span><input type="file" id="uf" accept="image/*" hidden></div>
-  <button class="btn pri" id="go">${edit?"保存":"入る"}</button><div class="err" id="err">${esc(msg)}</div><div class="mu" style="font-size:11px">build cx9</div></div>`;
+  <button class="btn pri" id="go">${edit?"保存":"入る"}</button><div class="err" id="err">${esc(msg)}</div><div class="mu" style="font-size:11px">build cx10</div></div>`;
   const mark=()=>app.querySelectorAll(".ic").forEach(b=>b.classList.toggle("on",b.dataset.i===ic));
   const pvr=()=>{$("#pv").innerHTML=ic.startsWith("data:")?ico(ic):""};
   app.querySelectorAll(".ic").forEach(b=>b.onclick=()=>{ic=b.dataset.i;mark();pvr()});mark();pvr();
@@ -919,14 +919,45 @@ async function fxLoad(){if(fxLm||fxBusy)return;fxBusy=true;
     try{fxLm=await mk("GPU")}catch(e){fxLm=await mk("CPU")}toast("顔エフェクトの準備ができました")}
   catch(e){toast("顔エフェクトを読み込めません: "+(e.message||e));fxMode="none"}fxBusy=false}
 function fxApply(cv,ctx){if(fxMode==="none")return;if(!fxLm){fxLoad();return}
-  if((fxN++&1)===0){try{fxLast=fxLm.detectForVideo(cv,performance.now()).faceLandmarks?.[0]||null}catch(e){}}
+  if((fxN++&1)===0){try{const nl=fxLm.detectForVideo(cv,performance.now()).faceLandmarks?.[0];fxLast=nl?(fxLast&&fxLast.length===nl.length?nl.map((p,i)=>({x:fxLast[i].x*.5+p.x*.5,y:fxLast[i].y*.5+p.y*.5})):nl.map(p=>({x:p.x,y:p.y}))):null}catch(e){}}
   const L=fxLast;if(!L)return;const W=cv.width,H=cv.height,P=i=>({x:L[i].x*W,y:L[i].y*H});
   if(!fxSrc)fxSrc=document.createElement("canvas");if(fxSrc.width!==W||fxSrc.height!==H){fxSrc.width=W;fxSrc.height=H}
   fxSrc.getContext("2d").drawImage(cv,0,0);(fxMode==="donkey"?fxDonkey:fxSigma)(ctx,fxSrc,P,W,H)}
-function fxSigma(ctx,src,P,W,H){const n=P(1),ch=P(152),fh=P(10),fH=ch.y-fh.y,y0=n.y+fH*.02,y1=Math.min(H,ch.y+fH*.35),seg=4;let dy=y0;
+function fxSigma2(ctx,src,P,W,H){const n=P(1),ch=P(152),fh=P(10),fH=ch.y-fh.y,y0=n.y+fH*.02,y1=Math.min(H,ch.y+fH*.35),seg=4;let dy=y0;
   if(y1<=y0)return;
   for(let sy=y0;sy<y1;sy+=seg){const h=Math.min(seg,y1-sy),t=(sy-y0)/(y1-y0),e=t*t*(3-2*t),dh=h*(1+(fxK-1)*e);ctx.drawImage(src,0,sy,W,h,0,dy,W,dh+.5);dy+=dh}
   if(dy<H)ctx.drawImage(src,0,y1,W,H-y1,0,dy,W,H-y1)}
+let fxGl=null;
+const FXFS=`precision highp float;uniform sampler2D T;uniform vec2 R,M,JL,JR,EL,ER,BL,BR;uniform float cx,y0,fw,fh,K;
+float rf(vec2 d,float r){float t=clamp(1.-length(d)/r,0.,1.);return t*t*(3.-2.*t);}
+void main(){vec2 p=vec2(gl_FragCoord.x,R.y-gl_FragCoord.y),q=p;
+ float a=(p.x-cx)/(fw*.95),mx=exp(-a*a),my=smoothstep(y0-fh*.02,y0+fh*.12,p.y);
+ q.y=p.y-(p.y-y0)*(1.-1./K)*mx*my;
+ vec2 d=q-M;float w=rf(d*vec2(1.,.8),fw*.3);q=M+vec2(d.x*(1.+.55*w),d.y*(1.-.4*w));
+ d=q-JL;w=rf(d,fw*.28);q=JL+d*(1.-.4*w);
+ d=q-JR;w=rf(d,fw*.28);q=JR+d*(1.-.4*w);
+ d=q-EL;w=rf(d,fw*.16);q=EL+vec2(d.x*(1.+.1*w),d.y*(1.+.55*w));
+ d=q-ER;w=rf(d,fw*.16);q=ER+vec2(d.x*(1.+.1*w),d.y*(1.+.55*w));
+ d=q-BL;w=rf(d,fw*.2);q.y+=fw*.06*w;
+ d=q-BR;w=rf(d,fw*.2);q.y+=fw*.06*w;
+ gl_FragColor=texture2D(T,q/R);}`;
+function fxGlInit(){const c=document.createElement("canvas"),g=c.getContext("webgl",{preserveDrawingBuffer:true});if(!g)throw new Error("WebGL未対応");
+  const sh=(t,x)=>{const o=g.createShader(t);g.shaderSource(o,x);g.compileShader(o);if(!g.getShaderParameter(o,g.COMPILE_STATUS))throw new Error(g.getShaderInfoLog(o));return o};
+  const pr=g.createProgram();g.attachShader(pr,sh(g.VERTEX_SHADER,"attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}"));g.attachShader(pr,sh(g.FRAGMENT_SHADER,FXFS));g.linkProgram(pr);g.useProgram(pr);
+  g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW);const a=g.getAttribLocation(pr,"a");g.enableVertexAttribArray(a);g.vertexAttribPointer(a,2,g.FLOAT,false,0,0);
+  g.bindTexture(g.TEXTURE_2D,g.createTexture());[[g.TEXTURE_MIN_FILTER,g.LINEAR],[g.TEXTURE_MAG_FILTER,g.LINEAR],[g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE],[g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE]].forEach(([k,v])=>g.texParameteri(g.TEXTURE_2D,k,v));
+  fxGl={c,g,pr,u:{}}}
+/* SIGMA face：下顔を縦に引き伸ばし＋唇をすぼめて大きく＋あご横を膨らませ＋目を細く＋眉を上げる（GPUで滑らかに変形） */
+function fxSigma(ctx,src,P,W,H){
+  if(fxGl===null){try{fxGlInit()}catch(e){fxGl=false;toast("GPU加工が使えないため簡易版にします")}}
+  if(!fxGl)return fxSigma2(ctx,src,P,W,H);
+  const {c,g,pr}=fxGl;if(c.width!==W||c.height!==H){c.width=W;c.height=H;g.viewport(0,0,W,H)}
+  const u=n=>fxGl.u[n]||(fxGl.u[n]=g.getUniformLocation(pr,n)),pt=(n,p)=>g.uniform2f(u(n),p.x,p.y),av=(i,j)=>({x:(P(i).x+P(j).x)/2,y:(P(i).y+P(j).y)/2});
+  const nose=P(1),top=P(10),chin=P(152),l=P(234),r=P(454),fh=chin.y-top.y;
+  g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,src);
+  g.uniform2f(u("R"),W,H);pt("M",av(13,14));pt("JL",P(172));pt("JR",P(397));pt("EL",av(33,133));pt("ER",av(362,263));pt("BL",P(105));pt("BR",P(334));
+  g.uniform1f(u("cx"),nose.x);g.uniform1f(u("y0"),nose.y+fh*.02);g.uniform1f(u("fw"),Math.hypot(r.x-l.x,r.y-l.y));g.uniform1f(u("fh"),fh);g.uniform1f(u("K"),fxK);
+  g.drawArrays(g.TRIANGLE_STRIP,0,4);ctx.drawImage(c,0,0)}
 const LIPS=[61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185];
 function fxDonkey(ctx,src,P,W,H){
   const a=P(33),b=P(263),roll=Math.atan2(b.y-a.y,b.x-a.x),l=P(234),r=P(454),fw=Math.hypot(r.x-l.x,r.y-l.y),top=P(10),nose=P(1),chin=P(152),dN=Math.hypot(chin.x-nose.x,chin.y-nose.y);
