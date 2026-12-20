@@ -425,7 +425,7 @@ function updBar(){
   const b=(id,ic,l,on,c="")=>`<button class="rb ${on?"on":""} ${c}" id="${id}"><i>${ic}</i><small>${l}</small></button>`;
   const I={flow:"💬",chat:"📝",off:"🚫"},L={flow:"流れる",chat:"チャット",off:"コメなし"};
   const cm=isHost||colState==="ok";   /* 配信者 or コラボ承認済み */
-  const hh=(cm?b("tc","📷","カメラ",lp.isCameraEnabled):"")+(cm||lp.permissions?.canPublish?b("ts","🖥","画面",lp.isScreenShareEnabled):"")+(cm?b("tf","🔄","切替",false)+b("tv","📱",outMode==="p"?"縦配信":"横配信",false)+b("tz","🔍","余白"+(fitMode==="crop"?"なし":"ぼかし"),false):"")+(isHost?b("tr","↔","反転",mir)+b("tw","⏳","待機",stby.on)+b("tb","🎵","BGM",bgm.playing)+b("tn","🛠","管理",false):"")
+  const hh=(cm?b("tc","📷","カメラ",lp.isCameraEnabled):"")+(cm||lp.permissions?.canPublish?b("ts","🖥","画面",lp.isScreenShareEnabled):"")+(cm?b("tf","🔄","切替",false)+b("tv","📱",outMode==="p"?"縦配信":"横配信",false):"")+(isHost?b("tr","↔","反転",mir)+b("tw","⏳","待機",stby.on)+b("tb","🎵","BGM",bgm.playing)+b("tn","🛠","管理",false):"")
     +(isHost?(colOk.size?b("tx","🤝","コラボ終了",true):""):b("tx",colState==="ok"?"📷":colState==="wait"?"⏳":"🤝",colState==="ok"?(lp.isCameraEnabled?"コラボ中":"カメラ開始"):colState==="wait"?"申請中":"コラボ申請",colState!=="idle"))
     +(isHost?b("tq","📋","申請"+(colReq.size?"("+colReq.size+")":""),colReq.size>0):"")
     +b("tm",lp.isMicrophoneEnabled?"🎙":(isHost?"🔇":"🎤"),lp.isMicrophoneEnabled?"話し中":(isHost?"ミュート":"音声参加"),lp.isMicrophoneEnabled)
@@ -564,26 +564,9 @@ function cropProc(){
     if(w&&h){
       const wantP=outMode==="p";
       try{
-        if((h>w)===wantP){
-          if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
-          ctx.drawImage(vid,0,0);
-        }else if(fitMode==="crop"){
-          const ar=wantP?9/16:16/9;let sx=0,sy=0,sw=w,sh=h;
-          if(w/h>ar){sw=Math.round(h*ar);sx=Math.round((w-sw)/2)}else{sh=Math.round(w/ar);sy=Math.round((h-sh)/2)}
-          if(cv.width!==sw||cv.height!==sh){cv.width=sw;cv.height=sh}
-          ctx.drawImage(vid,sx,sy,sw,sh,0,0,sw,sh);
-        }else{
-          const ow=wantP?720:1280,oh=wantP?1280:720;
-          if(cv.width!==ow||cv.height!==oh){cv.width=ow;cv.height=oh}
-          const tw=32,th=Math.max(8,Math.round(32*oh/ow));
-          if(tc.width!==tw||tc.height!==th){tc.width=tw;tc.height=th}
-          const k=Math.max(tw/w,th/h),sw=tw/k,sh=th/k;
-          tctx.drawImage(vid,(w-sw)/2,(h-sh)/2,sw,sh,0,0,tw,th);
-          ctx.imageSmoothingEnabled=true;ctx.drawImage(tc,0,0,tw,th,0,0,ow,oh);
-          ctx.fillStyle="rgba(0,0,0,.35)";ctx.fillRect(0,0,ow,oh);
-          const sc=Math.min(ow/w,oh/h),dw=w*sc,dh=h*sc;
-          ctx.drawImage(vid,0,0,w,h,(ow-dw)/2,(oh-dh)/2,dw,dh);
-        }
+        /* 縦横が合わなくても、ぼかしや拡大切り抜きはしない（端末の向きを配信設定に固定して合わせる） */
+        if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+        ctx.drawImage(vid,0,0);
       }catch(e){}
       try{nvApply(cv,ctx)}catch(e){}
       try{fxApply(cv,ctx)}catch(e){}
@@ -611,12 +594,13 @@ async function lockOrient(){
   const o=outMode==="p"?"portrait":"landscape";
   try{
     if(!screen.orientation?.lock)throw new Error("unsupported");
+    try{await screen.orientation.lock(o);return}catch(e0){}   /* アプリ(PWA)なら全画面にしなくても固定できる */
     const pl=$("#player");
     if(!document.fullscreenElement&&!document.webkitFullscreenElement&&pl)await (pl.requestFullscreen?.()||pl.webkitRequestFullscreen?.());
     await screen.orientation.lock(o);
   }catch(e){toast("端末の向きは自動で変えられませんでした（全画面でのみ対応・iPhoneは非対応）。手で回してください",6000)}
 }
-["fullscreenchange","webkitfullscreenchange"].forEach(ev=>document.addEventListener(ev,()=>{if(!document.fullscreenElement&&!document.webkitFullscreenElement)try{screen.orientation?.unlock?.()}catch(e){}}));
+["fullscreenchange","webkitfullscreenchange"].forEach(ev=>document.addEventListener(ev,()=>{if(!document.fullscreenElement&&!document.webkitFullscreenElement&&!(isHost&&cur))try{screen.orientation?.unlock?.()}catch(e){}}));
 const rawTrack=tr=>tr._mediaStreamTrack||tr.mediaStreamTrack;
 /* 配信者のカメラに縦横変換を常時かける（縦横が合っていればそのまま通す） */
 async function fitCamera(tr){
@@ -1678,19 +1662,22 @@ function land(){
   if(X.om)return X.om==="l";                                        /* 配信者の「縦配信/横配信」設定 */
   const cv=[...document.querySelectorAll("#stage video.cam")].find(v=>v.videoWidth);
   return cv?cv.videoWidth>=cv.videoHeight:null}
-let lastLock=null;
+let lastLock=null,lockFailAt=0,lockToast=0;
 function applyOri(){
   const pl=$("#player");if(!pl||!cur)return;
   if(isHost)X.om=outMode;
   const L=land();
   const on=L===true;if(pl.hasAttribute("data-land")!==on)pl.toggleAttribute("data-land",on);
   const fs=document.fullscreenElement||document.webkitFullscreenElement;
-  if(fs&&L!==null&&screen.orientation?.lock){
+  if(isHost&&screen.orientation?.lock){   /* 配信者は大画面から離れても、配信の向き（縦/横）に端末を固定し続ける */
+    const o=outMode==="l"?"landscape":"portrait";
+    if(lastLock!==o&&Date.now()-lockFailAt>5000){lastLock=o;screen.orientation.lock(o).catch(()=>{lastLock=null;lockFailAt=Date.now();if(!lockToast){lockToast=1;toast("端末の向きを固定できません。アプリとして追加するか、全画面にすると固定できます",6000)}})}}
+  else if(fs&&L!==null&&screen.orientation?.lock){
     const o=L?"landscape":"portrait";
     if(lastLock!==o){lastLock=o;screen.orientation.lock(o).catch(()=>{lastLock=null})}}   /* 全画面にしたら配信の向きに固定 */
   else if(!fs)lastLock=null}
 setInterval(()=>{try{applyOri()}catch(e){}},400);
-["fullscreenchange","webkitfullscreenchange"].forEach(ev=>document.addEventListener(ev,()=>{lastLock=null;try{applyOri()}catch(e){}}));
+["fullscreenchange","webkitfullscreenchange"].forEach(ev=>document.addEventListener(ev,()=>{lastLock=null;lockFailAt=0;try{applyOri()}catch(e){}}));
 })();
 
 /* ===== 画面に画像を表示（配信者が位置・大きさを自由に調整／✕で消去）===== */
