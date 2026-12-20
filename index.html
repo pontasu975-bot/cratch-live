@@ -1094,10 +1094,16 @@ const _bh3=bindHost;bindHost=function(){_bh3();fxInit()};
 
 /* ===== 🌙暗視モード（暗い場所のカメラ映像を明るくする）追加モジュール ===== */
 let nvMode=localStorage.getItem("nvMode")||"off",nvLv=parseFloat(localStorage.getItem("nvLv"))||1.8,nvTorch=false;
-const NVN={off:"オフ",bright:"🌙 明るく",green:"🟢 暗視風"};
+const NVN={off:"オフ",bright:"🌙 明るく",max:"🔆 限界まで明るく",green:"🟢 暗視風"};
 function nvApply(cv,ctx){
   if(nvMode==="off")return;
   const k=nvLv;
+  if(nvMode==="max"){   /* 映像そのものを限界まで持ち上げる：明るさ＋スクリーン合成の重ねがけ（白飛びしにくく暗部だけ持ち上がる） */
+    const passes=Math.max(2,Math.min(8,Math.round(k)));
+    if(typeof ctx.filter==="string"){ctx.filter="brightness(1.7) contrast(.92) saturate(1.15)";ctx.drawImage(cv,0,0);ctx.filter="none"}
+    ctx.save();ctx.globalCompositeOperation="screen";
+    for(let i=0;i<passes;i++)ctx.drawImage(cv,0,0);
+    ctx.restore();return}
   if(typeof ctx.filter==="string"){
     ctx.filter=nvMode==="green"?`grayscale(1) brightness(${k}) contrast(1.35) sepia(1) hue-rotate(75deg) saturate(3)`:`brightness(${k}) contrast(1.12) saturate(1.1)`;
     ctx.drawImage(cv,0,0);ctx.filter="none";
@@ -1119,11 +1125,14 @@ function nvInit(){const pl=$("#player");if(!pl||$("#nvbtn"))return;
     const sl='style="flex:1;padding:0;border:0;background:none;accent-color:var(--pri)"';
     const draw=()=>{const c=cap(),ec=c.exposureCompensation;
       d.innerHTML='<b>🌙 暗視モード</b><div class="row" style="margin-top:6px">'+Object.entries(NVN).map(([k,v])=>`<button type="button" class="btn ${nvMode===k?"pri":""}" data-n="${k}">${v}</button>`).join("")+'</div>'
-        +'<div class="row" style="margin-top:6px"><span>明るさ</span><input type="range" id="nvk" min="1.2" max="3.5" step=".1" '+sl+'></div>'
+        +'<div class="row" style="margin-top:6px"><span>明るさ</span><input type="range" id="nvk" min="1.2" max="8" step=".1" '+sl+'></div>'
         +(ec?'<div class="row" style="margin-top:6px"><span>カメラ露出</span><input type="range" id="nve" min="'+ec.min+'" max="'+ec.max+'" step="'+(ec.step||.1)+'" '+sl+'></div>':"")
         +'<div class="row" style="margin-top:6px"><button type="button" class="btn" id="nvt">🔦 ライト ON/OFF</button></div>'+(c.torch?'':'<div class="mu" style="font-size:12px">カメラが「ライト非対応」と報告中（現在: '+(()=>{try{return src().getSettings().facingMode||"向き不明"}catch(e){return"カメラなし"}})()+'）。前面カメラなら 🔄 で背面にしてから開き直してください。</div>')
-        +'<p class="mu" style="font-size:12px;margin:6px 0 0">暗い場所で映像が見づらいときに使います。明るくしすぎるとザラつきます。ライトと露出は、対応しているカメラ（主にAndroidの背面カメラ）でだけ表示されます。</p>';
-      d.querySelectorAll("[data-n]").forEach(x=>x.onclick=()=>{nvMode=x.dataset.n;localStorage.setItem("nvMode",nvMode);draw()});
+        +'<p class="mu" style="font-size:12px;margin:6px 0 0">暗い場所で映像が見づらいときに使います。「🔆 限界まで明るく」は映像自体を最大まで持ち上げます（スライダーで加減。明るくするほどザラつきます）。ライトと露出は、対応しているカメラ（主にAndroidの背面カメラ）でだけ表示されます。</p>';
+      d.querySelectorAll("[data-n]").forEach(x=>x.onclick=()=>{nvMode=x.dataset.n;localStorage.setItem("nvMode",nvMode);
+        if(nvMode==="max"){nvLv=8;localStorage.setItem("nvLv",nvLv);
+          try{const t=src(),c=cap();if(t){const adv=[{exposureMode:"continuous"}];if(c.exposureCompensation)adv.push({exposureCompensation:c.exposureCompensation.max});if(c.iso)adv.push({iso:c.iso.max});t.applyConstraints({advanced:adv}).catch(()=>{})}}catch(e){}}
+        draw()});
       const k=$("#nvk");k.value=nvLv;k.oninput=()=>{nvLv=+k.value;localStorage.setItem("nvLv",nvLv)};
       const e=$("#nve");if(e){try{e.value=src().getSettings().exposureCompensation||0}catch(x){}e.oninput=()=>src().applyConstraints({advanced:[{exposureCompensation:+e.value}]}).catch(()=>toast("この端末では露出を変えられません"))}
       const t=$("#nvt");if(t)t.onclick=async()=>{const want=!nvTorch;try{await src().applyConstraints({advanced:[{torch:want}]});nvTorch=want}catch(e){nvTorch=false;toast("ライトを点けられません: "+(e&&(e.name?e.name+" ":"")+(e.message||e)),7000)}}};
