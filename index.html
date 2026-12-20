@@ -163,7 +163,7 @@ function viewAuth(msg="",edit=false){
   <input id="nm" maxlength="24" placeholder="名前" value="${esc(edit?me.username:localStorage.getItem("nm")||"")}" autocomplete="off">
   <div class="icons">${ICONS.map(i=>`<button type="button" class="ic" data-i="${i}">${i}</button>`).join("")}</div>
   <div class="row"><button type="button" class="btn" id="up">📷 写真から選ぶ</button><span id="pv"></span><input type="file" id="uf" accept="image/*" hidden></div>
-  <button class="btn pri" id="go">${edit?"保存":"入る"}</button><div class="err" id="err">${esc(msg)}</div><div class="mu" style="font-size:11px">build cx8</div></div>`;
+  <button class="btn pri" id="go">${edit?"保存":"入る"}</button><div class="err" id="err">${esc(msg)}</div><div class="mu" style="font-size:11px">build cx9</div></div>`;
   const mark=()=>app.querySelectorAll(".ic").forEach(b=>b.classList.toggle("on",b.dataset.i===ic));
   const pvr=()=>{$("#pv").innerHTML=ic.startsWith("data:")?ico(ic):""};
   app.querySelectorAll(".ic").forEach(b=>b.onclick=()=>{ic=b.dataset.i;mark();pvr()});mark();pvr();
@@ -508,6 +508,7 @@ function cropProc(){
           ctx.drawImage(vid,0,0,w,h,(ow-dw)/2,(oh-dh)/2,dw,dh);
         }
       }catch(e){}
+      try{fxApply(cv,ctx)}catch(e){}
     }
     if(vid.requestVideoFrameCallback)vid.requestVideoFrameCallback(draw);else timer=setTimeout(draw,33);
   };
@@ -878,7 +879,7 @@ setInterval(()=>{if(!room)return;if(room!==vHook){vHook=room;room.on(RoomEvent.D
 /* 配信者の「＋」ボタン */
 function vplusInit(){const pl=$("#player");if(!pl||$("#vplus"))return;const b=document.createElement("button");b.id="vplus";b.type="button";b.className="btn";b.textContent="＋";b.setAttribute("aria-label","動画を流す");
   b.style.cssText="position:absolute;right:8px;top:48px;z-index:7;padding:3px 11px;background:#000a;border-radius:50%;font-size:20px";pl.append(b);
-  b.onclick=()=>{const m=$("#vpan");if(m)return m.remove();const d=document.createElement("div");d.id="vpan";d.className="box";d.style.cssText="position:absolute;right:8px;top:90px;z-index:9;width:min(300px,92%);margin:0";
+  b.onclick=()=>{$("#fxpan")?.remove();const m=$("#vpan");if(m)return m.remove();const d=document.createElement("div");d.id="vpan";d.className="box";d.style.cssText="position:absolute;right:8px;top:90px;z-index:9;width:min(300px,92%);margin:0";
     d.innerHTML='<b>＋ 動画を流す</b><div class="row" style="margin-top:6px"><input id="vu" placeholder="YouTubeのリンク" style="flex:1"><button type="button" class="btn pri" id="vg">再生</button></div><div class="row" style="margin-top:6px"><button type="button" class="btn" id="vf" style="flex:1">📁 保存されている動画を選ぶ</button><input type="file" id="vfi" accept="video/*" hidden></div><div class="row" style="margin-top:6px"><span>🔊 音量</span><input type="range" id="vv" min="0" max="1" step=".05" style="flex:1;padding:0;border:0;background:none;accent-color:var(--pri)"><small class="mu" id="vvl" style="min-width:36px;text-align:right"></small></div><div class="row" style="margin-top:6px"><button type="button" class="btn red" id="vs" style="flex:1">■ 動画を止めて戻る</button></div><p class="mu" style="font-size:12px;margin:6px 0 0">動画は配信画面全体に重なります。</p>';
     pl.append(d);{const sl=$("#vv");sl.value=vVol;$("#vvl").textContent=Math.round(vVol*100)+"%";sl.oninput=()=>{vVolSet(+sl.value);$("#vvl").textContent=Math.round(sl.value*100)+"%"}}$("#vg").onclick=()=>{const u=$("#vu").value;d.remove();hYt(u)};$("#vf").onclick=()=>$("#vfi").click();
     $("#vfi").onchange=e=>{const f=e.target.files[0];d.remove();if(f)hFile(f)};$("#vs").onclick=()=>{d.remove();vStop()}}}
@@ -908,6 +909,49 @@ document.addEventListener("visibilitychange",async()=>{
   }catch(e){toast("通話の復帰に失敗しました: "+(e.message||e))}
   finally{kaBusy=false}
 });
+
+/* ===== ✨顔エフェクト（ロバ / SIGMA face）追加モジュール ===== */
+let fxMode="none",fxLm=null,fxBusy=false,fxN=0,fxLast=null,fxK=2.6,fxSrc=null;
+const FXV="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+async function fxLoad(){if(fxLm||fxBusy)return;fxBusy=true;
+  try{const V=await import(FXV+"/vision_bundle.mjs"),fs=await V.FilesetResolver.forVisionTasks(FXV+"/wasm");
+    const mk=d=>V.FaceLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",delegate:d},runningMode:"VIDEO",numFaces:1});
+    try{fxLm=await mk("GPU")}catch(e){fxLm=await mk("CPU")}toast("顔エフェクトの準備ができました")}
+  catch(e){toast("顔エフェクトを読み込めません: "+(e.message||e));fxMode="none"}fxBusy=false}
+function fxApply(cv,ctx){if(fxMode==="none")return;if(!fxLm){fxLoad();return}
+  if((fxN++&1)===0){try{fxLast=fxLm.detectForVideo(cv,performance.now()).faceLandmarks?.[0]||null}catch(e){}}
+  const L=fxLast;if(!L)return;const W=cv.width,H=cv.height,P=i=>({x:L[i].x*W,y:L[i].y*H});
+  if(!fxSrc)fxSrc=document.createElement("canvas");if(fxSrc.width!==W||fxSrc.height!==H){fxSrc.width=W;fxSrc.height=H}
+  fxSrc.getContext("2d").drawImage(cv,0,0);(fxMode==="donkey"?fxDonkey:fxSigma)(ctx,fxSrc,P,W,H)}
+function fxSigma(ctx,src,P,W,H){const n=P(1),ch=P(152),fh=P(10),fH=ch.y-fh.y,y0=n.y+fH*.02,y1=Math.min(H,ch.y+fH*.35),seg=4;let dy=y0;
+  if(y1<=y0)return;
+  for(let sy=y0;sy<y1;sy+=seg){const h=Math.min(seg,y1-sy),t=(sy-y0)/(y1-y0),e=t*t*(3-2*t),dh=h*(1+(fxK-1)*e);ctx.drawImage(src,0,sy,W,h,0,dy,W,dh+.5);dy+=dh}
+  if(dy<H)ctx.drawImage(src,0,y1,W,H-y1,0,dy,W,H-y1)}
+const LIPS=[61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185];
+function fxDonkey(ctx,src,P,W,H){
+  const a=P(33),b=P(263),roll=Math.atan2(b.y-a.y,b.x-a.x),l=P(234),r=P(454),fw=Math.hypot(r.x-l.x,r.y-l.y),top=P(10),nose=P(1),chin=P(152),dN=Math.hypot(chin.x-nose.x,chin.y-nose.y);
+  ctx.save();ctx.translate(top.x,top.y);ctx.rotate(roll);
+  for(const sg of[-1,1]){ctx.save();ctx.translate(sg*fw*.42,-fw*.1);ctx.rotate(sg*.28);
+    const g=ctx.createLinearGradient(0,0,0,-fw*.8);g.addColorStop(0,"#c2a070");g.addColorStop(1,"#ead9b4");ctx.fillStyle=g;ctx.shadowColor="#d8c49a";ctx.shadowBlur=fw*.03;
+    ctx.beginPath();ctx.ellipse(0,-fw*.36,fw*.15,fw*.4,0,0,7);ctx.fill();ctx.shadowBlur=0;
+    ctx.fillStyle="#f6ebd3";ctx.beginPath();ctx.ellipse(0,-fw*.34,fw*.08,fw*.3,0,0,7);ctx.fill();ctx.restore()}
+  const g2=ctx.createLinearGradient(-fw*.2,-fw*.3,fw*.2,fw*.3);g2.addColorStop(0,"#f7f0cf");g2.addColorStop(1,"#cbbd86");ctx.fillStyle=g2;
+  ctx.beginPath();ctx.moveTo(-fw*.1,fw*.12);ctx.bezierCurveTo(-fw*.32,-fw*.12,fw*.05,-fw*.42,fw*.22,-fw*.1);ctx.bezierCurveTo(fw*.3,fw*.1,fw*.12,fw*.3,fw*.02,fw*.32);ctx.bezierCurveTo(fw*.12,fw*.1,0,0,-fw*.1,fw*.12);ctx.fill();
+  ctx.restore();
+  ctx.save();ctx.translate(nose.x*.6+chin.x*.4,nose.y+dN*.32);ctx.rotate(roll);
+  const mg=ctx.createRadialGradient(0,-dN*.2,fw*.05,0,0,dN*.8);mg.addColorStop(0,"#e6d4ae");mg.addColorStop(1,"#bb9c70");ctx.fillStyle=mg;ctx.shadowColor="#c9b089";ctx.shadowBlur=fw*.04;
+  ctx.beginPath();ctx.ellipse(0,0,fw*.36,dN*.72,0,0,7);ctx.fill();ctx.restore();
+  ctx.fillStyle="#4a392a";for(const i of[129,358]){const q=P(i);ctx.beginPath();ctx.ellipse(q.x,q.y+fw*.01,fw*.05,fw*.032,roll,0,7);ctx.fill()}
+  const pts=LIPS.map(P),m=pts.reduce((o,p)=>({x:o.x+p.x/pts.length,y:o.y+p.y/pts.length}),{x:0,y:0}),sc=1.12;
+  ctx.save();ctx.beginPath();pts.forEach((p,i)=>{const x=m.x+(p.x-m.x)*sc,y=m.y+(p.y-m.y)*sc;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();ctx.clip();ctx.drawImage(src,0,0);ctx.restore();
+  ctx.strokeStyle="rgba(130,60,60,.55)";ctx.lineWidth=Math.max(1,fw*.012);ctx.beginPath();pts.forEach((p,i)=>{const x=m.x+(p.x-m.x)*sc,y=m.y+(p.y-m.y)*sc;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();ctx.stroke()}
+function fxSet(m){fxMode=m;fxLast=null;if(m!=="none"){if(!fxLm)toast("顔エフェクトを準備中…（初回は数秒かかります）");fxLoad()}}
+function fxInit(){const pl=$("#player");if(!pl||$("#fxbtn"))return;const b=document.createElement("button");b.id="fxbtn";b.type="button";b.className="btn";b.textContent="✨";b.setAttribute("aria-label","顔エフェクト");
+  b.style.cssText="position:absolute;right:52px;top:48px;z-index:7;padding:3px 9px;background:#000a;border-radius:50%;font-size:18px";pl.append(b);
+  b.onclick=()=>{const old=$("#fxpan");if(old)return old.remove();$("#vpan")?.remove();const d=document.createElement("div");d.id="fxpan";d.className="box";d.style.cssText="position:absolute;right:8px;top:90px;z-index:9;width:min(300px,92%);margin:0";pl.append(d);
+    const draw=()=>{d.innerHTML='<b>✨ 顔エフェクト</b><div class="row" style="margin-top:6px">'+[["none","なし"],["donkey","🫏 ロバ"],["sigma","🗿 SIGMA face"]].map(([k,v])=>`<button type="button" class="btn ${fxMode===k?"pri":""}" data-f="${k}">${v}</button>`).join("")+'</div><div class="row" style="margin-top:6px"><span>伸ばす量</span><input type="range" id="fxk" min="1.5" max="4" step=".1" style="flex:1;padding:0;border:0;background:none;accent-color:var(--pri)"></div><p class="mu" style="font-size:12px;margin:6px 0 0">初回は顔認識の準備に数秒かかります。重いときは「なし」に戻してください。伸ばす量はSIGMA faceに効きます。</p>';
+      d.querySelectorAll("[data-f]").forEach(x=>x.onclick=()=>{fxSet(x.dataset.f);draw()});const k=$("#fxk");k.value=fxK;k.oninput=()=>{fxK=+k.value}};draw()}}
+const _bh3=bindHost;bindHost=function(){_bh3();fxInit()};
 
 async function viewAdmin(){
   await leave();
