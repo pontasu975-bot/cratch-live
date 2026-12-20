@@ -758,7 +758,7 @@ function dSc(){const e=$("#dsc");if(!e)return;const a=stby.on?scene:"normal";
   e.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>setScene(b.dataset.s))}
 function setScene(k){scene=k;stby.on=k!=="normal";if(k==="wait")stby.text=localStorage.getItem("stbyText")||"まもなく開始します";else if(SC[k][2])stby.text=SC[k][2];applyStby();sendStby();updBar();dSc()}
 function dTick(){
-  if(!room||!cur||!isHost)return;
+  if(!room||!cur||!isHost||!$("#dst")||!$("#dpr"))return;
   const rp=[...room.remoteParticipants.values()],ids=new Set(rp.map(p=>p.identity));pk=Math.max(pk,ids.size);
   if(dPrev){ids.forEach(i=>{if(!dPrev.has(i))ntfAdd("👋 "+name(i)+" が入室")});dPrev.forEach(i=>{if(!ids.has(i))ntfAdd("🚪 "+name(i)+" が退室")})}dPrev=ids;
   const q=room.localParticipant.connectionQuality||"unknown",QL={excellent:"🟢 良好",good:"🟢 良好",poor:"🟠 不安定",lost:"🔴 切断",unknown:"⚪ 計測中"};
