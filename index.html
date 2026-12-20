@@ -163,7 +163,7 @@ function viewAuth(msg="",edit=false){
   <input id="nm" maxlength="24" placeholder="名前" value="${esc(edit?me.username:localStorage.getItem("nm")||"")}" autocomplete="off">
   <div class="icons">${ICONS.map(i=>`<button type="button" class="ic" data-i="${i}">${i}</button>`).join("")}</div>
   <div class="row"><button type="button" class="btn" id="up">📷 写真から選ぶ</button><span id="pv"></span><input type="file" id="uf" accept="image/*" hidden></div>
-  <button class="btn pri" id="go">${edit?"保存":"入る"}</button><div class="err" id="err">${esc(msg)}</div><div class="mu" style="font-size:11px">build cx7</div></div>`;
+  <button class="btn pri" id="go">${edit?"保存":"入る"}</button><div class="err" id="err">${esc(msg)}</div><div class="mu" style="font-size:11px">build cx8</div></div>`;
   const mark=()=>app.querySelectorAll(".ic").forEach(b=>b.classList.toggle("on",b.dataset.i===ic));
   const pvr=()=>{$("#pv").innerHTML=ic.startsWith("data:")?ico(ic):""};
   app.querySelectorAll(".ic").forEach(b=>b.onclick=()=>{ic=b.dataset.i;mark();pvr()});mark();pvr();
@@ -884,6 +884,30 @@ function vplusInit(){const pl=$("#player");if(!pl||$("#vplus"))return;const b=do
     $("#vfi").onchange=e=>{const f=e.target.files[0];d.remove();if(f)hFile(f)};$("#vs").onclick=()=>{d.remove();vStop()}}}
 const _bh2=bindHost;bindHost=function(){_bh2();vplusInit()};
 const _lv2=leave;leave=async function(){try{await vStop()}catch(e){}return _lv2.apply(this,arguments)};
+
+/* ===== 通話維持（アプリを切り替えても通話を止めにくくする）追加モジュール ===== */
+let kaEl=null,kaUrl=null,micWant=false,kaBusy=false;
+function silentWav(){const n=8000,b=new DataView(new ArrayBuffer(44+n)),w=(o,t)=>[...t].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt(0)));
+  w(0,"RIFF");b.setUint32(4,36+n,true);w(8,"WAVEfmt ");b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,8000,true);b.setUint32(28,8000,true);b.setUint16(32,1,true);b.setUint16(34,8,true);w(36,"data");b.setUint32(40,n,true);
+  for(let i=0;i<n;i++)b.setUint8(44+i,128);return URL.createObjectURL(new Blob([b.buffer],{type:"audio/wav"}))}
+function kaStart(){if(kaEl)return;try{kaUrl=silentWav();kaEl=new Audio(kaUrl);kaEl.loop=true;kaEl.play().catch(()=>{});
+  navigator.mediaSession.metadata=new MediaMetadata({title:"Cratch Live 通話中",artist:cur?.title||""});navigator.mediaSession.playbackState="playing";
+  navigator.mediaSession.setActionHandler("pause",()=>{kaEl?.play().catch(()=>{})})}catch(e){}}
+function kaStop(){try{kaEl?.pause()}catch(e){}kaEl=null;if(kaUrl){URL.revokeObjectURL(kaUrl);kaUrl=null}try{navigator.mediaSession.playbackState="none";navigator.mediaSession.metadata=null}catch(e){}}
+setInterval(()=>{if(room&&room.state==="connected"&&!kaEl)kaStart();else if(!room&&kaEl)kaStop()},2000);
+const _lv3=leave;leave=async function(){kaStop();return _lv3.apply(this,arguments)};
+document.addEventListener("visibilitychange",async()=>{
+  if(!room||!cur)return;const lp=room.localParticipant;
+  if(document.hidden){micWant=lp.isMicrophoneEnabled;return}
+  if(kaBusy)return;kaBusy=true;
+  try{
+    if(room.state==="disconnected"){toast("通話を再接続します");await connect(joinMode);return}
+    room.startAudio?.().catch(()=>{});kaEl?.play().catch(()=>{});
+    if(micWant){const tr=lp.getTrackPublication(Track.Source.Microphone)?.audioTrack,m=tr&&rawTrack(tr);
+      if(!tr||!m||m.readyState!=="live"||m.muted){if(tr)await tr.restartTrack();else await lp.setMicrophoneEnabled(true);toast("マイクを復帰しました")}}
+  }catch(e){toast("通話の復帰に失敗しました: "+(e.message||e))}
+  finally{kaBusy=false}
+});
 
 async function viewAdmin(){
   await leave();
