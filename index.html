@@ -1897,8 +1897,8 @@ async function recStart(){
   const pl=$("#player");
   if(!pl||!room)return;
   if(!window.MediaRecorder)return toast("この端末のブラウザは録画に未対応です");
-  const r=pl.getBoundingClientRect(),k=Math.min(1,1280/Math.max(r.width,r.height));
-  const W=Math.max(2,Math.round(r.width*k/2)*2),H=Math.max(2,Math.round(r.height*k/2)*2);
+  const r=pl.getBoundingClientRect(),port=r.height>r.width;   /* 画面の向きに合わせて 16:9（横）/ 9:16（縦）に固定 */
+  const W=port?720:1280,H=port?1280:720;
   const cv=document.createElement("canvas");cv.width=W;cv.height=H;const g=cv.getContext("2d");
   const ac=new(window.AudioContext||window.webkitAudioContext)();try{await ac.resume()}catch(e){}
   const dest=ac.createMediaStreamDestination(),srcs=new Map();
@@ -1907,8 +1907,9 @@ async function recStart(){
   const draw=()=>{
     const p=$("#player");if(!p)return;
     const pr=p.getBoundingClientRect();if(pr.width<2||pr.height<2)return;
-    const sx=W/pr.width,sy=H/pr.height;
+    const fit=Math.min(W/pr.width,H/pr.height),sx=fit,sy=fit,CW=pr.width*fit,CH=pr.height*fit;
     g.globalAlpha=1;g.fillStyle="#000";g.fillRect(0,0,W,H);
+    g.save();g.translate((W-CW)/2,(H-CH)/2);g.beginPath();g.rect(0,0,CW,CH);g.clip();
     p.querySelectorAll("#stage video,#vlay,#vlay video,#imgl img").forEach(v=>{
       const cs=getComputedStyle(v);if(cs.display==="none"||cs.visibility==="hidden")return;
       const b=v.getBoundingClientRect();if(b.width<2||b.height<2)return;
@@ -1922,35 +1923,44 @@ async function recStart(){
       g.translate(cx*sx,cy*sy);if(/^matrix\(-1/.test(cs.transform))g.scale(-1,1);
       try{g.drawImage(v,-dw*sx/2,-dh*sy/2,dw*sx,dh*sy)}catch(e){}
       g.restore()});
-    if(stby.on){g.fillStyle="#000";g.fillRect(0,0,W,H);g.fillStyle="#fff";g.font="bold "+Math.round(W/16)+"px sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillText(stby.text||"",W/2,H/2)}
+    if(stby.on){g.fillStyle="#000";g.fillRect(0,0,CW,CH);g.fillStyle="#fff";g.font="bold "+Math.round(CW/16)+"px sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillText(stby.text||"",CW/2,CH/2)}
     drawOverlays(g,p,pr,sx,sy);
+    g.restore();
   };
   draw();
   const mime=pickMime(),vs=cv.captureStream(30);
   const ms=new MediaStream([...vs.getVideoTracks(),...dest.stream.getAudioTracks()]);
   let mr;try{mr=new MediaRecorder(ms,mime?{mimeType:mime,videoBitsPerSecond:4e6,audioBitsPerSecond:128e3}:undefined)}catch(e){try{mr=new MediaRecorder(ms)}catch(e2){ac.close();return toast("録画を開始できません")}}
   const chunks=[];mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
-  const t0=Date.now();
+  const t0=Date.now();let paused=false,ps=0,acc=0;
   const iv=setInterval(draw,33),sv=setInterval(sync,1500),
-    tv=setInterval(()=>{const b=$("#rcb");if(b){const t=Math.floor((Date.now()-t0)/1e3);b.textContent="⏹ "+String(t/60|0).padStart(2,"0")+":"+String(t%60).padStart(2,"0")}},500);
+    tv=setInterval(()=>{const b=$("#rcb");if(b){const t=Math.floor(((paused?ps:Date.now())-t0-acc)/1e3);b.textContent="⏹ "+String(t/60|0).padStart(2,"0")+":"+String(t%60).padStart(2,"0")}},500);
   mr.onstop=()=>{
     clearInterval(iv);clearInterval(sv);clearInterval(tv);try{ac.close()}catch(e){}
     const b=$("#rcb");if(b){b.textContent="⏺";b.classList.remove("rec")}
-    rec=null;
+    $("#rcp")?.remove();rec=null;
     if(!chunks.length)return toast("録画データがありません");
     const type=mr.mimeType||mime||"video/webm",blob=new Blob(chunks,{type}),a=document.createElement("a");
     a.href=URL.createObjectURL(blob);a.download="cratchlive-rec-"+Date.now()+"."+(/mp4/.test(type)?"mp4":"webm");
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     toast("録画を保存しました（ダウンロード/ファイルを確認）",6000)};
-  mr.start(1000);rec={mr};
-  const b=$("#rcb");if(b){b.classList.add("rec");b.textContent="⏹ 00:00"}
+  mr.start(1000);
+  const pause=()=>{try{
+    if(!paused&&mr.state==="recording"){mr.pause();paused=true;ps=Date.now();const q=$("#rcp");if(q){q.textContent="▶";q.setAttribute("aria-label","録画を再開")}toast("一時停止中：この間は録画されません（保存される動画ではカットされます）",3500)}
+    else if(paused&&mr.state==="paused"){mr.resume();paused=false;acc+=Date.now()-ps;const q=$("#rcp");if(q){q.textContent="⏸";q.setAttribute("aria-label","録画を一時停止")}toast("録画を再開しました",1500)}}catch(e){toast("一時停止できません")}};
+  rec={mr,pause};
+  const b=$("#rcb");if(b){b.classList.add("rec");b.textContent="⏹ 00:00";addPauseBtn()}
   toast("録画開始：配信の映像・音声と、コメント・画像・動画など画面に載るものを録画します（操作ボタンは映りません）",6000)}
+function addPauseBtn(){
+  const c=document.querySelector(".ctl"),b=$("#rcb");if(!c||!b||!rec||c.querySelector("#rcp"))return;
+  const p=document.createElement("button");p.id="rcp";p.type="button";p.setAttribute("aria-label","録画を一時停止");p.textContent="⏸";p.onclick=()=>rec&&rec.pause&&rec.pause();
+  b.after(p)}
 function recStop(){try{rec&&rec.mr.state!=="inactive"&&rec.mr.stop()}catch(e){}}
 function addRecBtn(){
   const c=document.querySelector(".ctl");if(!c||c.querySelector("#rcb"))return;
-  const b=document.createElement("button");b.id="rcb";b.type="button";b.setAttribute("aria-label","録画");b.textContent=rec?"⏹":"⏺";
+  const b=document.createElement("button");b.id="rcb";b.type="button";b.setAttribute("aria-label","録画");b.textContent=rec?"⏹":"⏺";if(rec)b.classList.add("rec");
   b.onclick=()=>{rec?recStop():recStart().catch(e=>toast("録画できません: "+(e.message||e)))};
-  c.insertBefore(b,c.firstChild)}
+  c.insertBefore(b,c.firstChild);addPauseBtn()}
 const _os8=openStream;openStream=async function(){const r=await _os8.apply(this,arguments);try{addRecBtn()}catch(e){}return r};
 const _lv8=leave;leave=async function(){recStop();return _lv8.apply(this,arguments)};
 })();
