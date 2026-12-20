@@ -383,6 +383,22 @@ function updParts(){
   if(!el.children.length)el.innerHTML='<div class="mu">まだいません</div>';
   updSpeaking();applyMirror();
 }
+/* マイクのオン/オフ。失敗したら最小設定で取り直し、それでもだめなら原因を日本語で出す */
+function micErr(e){
+  const n=e?.name||"",m=String(e?.message||e||"");
+  if(n==="NotAllowedError"||/permission|denied/i.test(m))return"マイクが許可されていません。アドレスバー左の鍵（設定）アイコン → マイク → 許可にして、ページを再読み込みしてください。Windowsは「設定 → プライバシー → マイク」でブラウザの許可も確認。";
+  if(n==="NotFoundError"||n==="OverconstrainedError")return"マイクが見つかりません。マイクをつなぎ直すか、ブラウザの設定でマイクを選び直してください。";
+  if(n==="NotReadableError"||n==="AbortError")return"マイクを使えません。他のアプリ（Zoom/Discord等）がマイクを使っていないか確認してください。";
+  if(/insufficient permissions|not allowed to publish|canPublish/i.test(m))return"この配信では音声参加が許可されていません。";
+  return(n?n+": ":"")+m}
+async function micToggle(lp,v){
+  if(!v)return lp.setMicrophoneEnabled(false);
+  try{return await lp.setMicrophoneEnabled(true,ncOpts())}
+  catch(e1){
+    const basic={noiseSuppression:true,echoCancellation:true};
+    try{if(room)room.options.audioCaptureDefaults=basic}catch(_){}
+    try{return await lp.setMicrophoneEnabled(true,basic)}
+    catch(e2){throw new Error(micErr(e2))}}}
 function updBar(){
   const bar=$("#bar");if(!bar||!room)return;const lp=room.localParticipant;
   const b=(id,ic,l,on,c="")=>`<button class="rb ${on?"on":""} ${c}" id="${id}"><i>${ic}</i><small>${l}</small></button>`;
@@ -395,7 +411,7 @@ function updBar(){
   bar.innerHTML=hh;
   const hi=$("#hbi");if(hi){hi.innerHTML=hh.replace(/ id="(t[a-z])"/g,' data-h="$1"');hi.querySelectorAll("[data-h]").forEach(x=>x.onclick=()=>$("#"+x.dataset.h)?.click())}
   const t=(id,fn,on)=>$(id)&&($(id).onclick=async()=>{try{await fn(!on)}catch(e){toast("使えません: "+e.message)}updBar();updParts()});
-  t("#tc",v=>lp.setCameraEnabled(v),lp.isCameraEnabled);t("#tm",v=>lp.setMicrophoneEnabled(v,v?ncOpts():undefined),lp.isMicrophoneEnabled);
+  t("#tc",v=>lp.setCameraEnabled(v),lp.isCameraEnabled);t("#tm",v=>micToggle(lp,v),lp.isMicrophoneEnabled);
   t("#ts",async v=>{
     if(!v)return lp.setScreenShareEnabled(false);
     if(!navigator.mediaDevices?.getDisplayMedia)throw new Error("この端末・ブラウザは画面共有に未対応です（スマホは不可。PCのChrome/Edge/Firefox/Safariで使えます）");
