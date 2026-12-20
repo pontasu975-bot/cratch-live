@@ -129,6 +129,10 @@ html,body{overscroll-behavior-y:none}
 #player[data-fs] #xv,#player:fullscreen #xv{top:calc(40px + var(--ft))!important}
 #player[data-fs] #vplus,#player[data-fs] #fxbtn,#player[data-fs] #nvbtn,#player:fullscreen #vplus,#player:fullscreen #fxbtn,#player:fullscreen #nvbtn{top:calc(48px + var(--ft))!important}
 #player[data-fs] #vpan,#player[data-fs] #fxpan,#player[data-fs] #nvpan,#player:fullscreen #vpan,#player:fullscreen #fxpan,#player:fullscreen #nvpan{top:calc(90px + var(--ft))!important}
+#player[data-fs] #cbgmbtn,#player:fullscreen #cbgmbtn{top:calc(48px + var(--ft))!important}
+#player[data-fs] #cbgmp,#player:fullscreen #cbgmp{top:calc(90px + var(--ft))!important}
+/* 配信が横向きのときは、縦向きのスマホでも画面の枠を横長（16:9）にする */
+#player[data-land]:not([data-fs]){aspect-ratio:16/9;width:100%}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -321,7 +325,7 @@ async function connect(mode,password){
   const refresh=()=>{updParts();updBar()};
   r.on(RoomEvent.TrackSubscribed,(t,pub,p)=>{attach(t,pub,p);if(t.kind==="audio")p.setVolume(vols[p.identity]??1);refresh()})
    .on(RoomEvent.TrackUnsubscribed,t=>{t.detach().forEach(e=>e.remove());refresh()})
-   .on(RoomEvent.LocalTrackPublished,(pub)=>{if(pub.track.kind==="video"){attach(pub.track,pub,r.localParticipant);mirSync();if(isHost&&pub.source===Track.Source.Camera)fitCamera(pub.track).then(mirSync)}refresh()})
+   .on(RoomEvent.LocalTrackPublished,(pub)=>{if(pub.track.kind==="video"){attach(pub.track,pub,r.localParticipant);mirSync();if((isHost||colState==="ok")&&pub.source===Track.Source.Camera&&pub.trackName!=="blackcam")fitCamera(pub.track).then(mirSync)}refresh()})
    .on(RoomEvent.LocalTrackUnpublished,pub=>{pub.track?.detach().forEach(e=>e.remove());refresh()})
    .on(RoomEvent.ParticipantConnected,async p=>{if(!profiles[p.identity])await loadProfiles();if(isHost)sendStby();chatLog.push({user_id:p.identity,body:"が入室しました"});chatLog=chatLog.slice(-8);renderChat();refresh()})
    .on(RoomEvent.DataReceived,(pl,p,kind,topic)=>{if(topic==="ev"){onEv(pl,p);return}if(topic==="collab"){onCollab(pl,p);return}if(topic==="stamp"){try{const d=JSON.parse(new TextDecoder().decode(pl));if(STAMPS.includes(d.e))stampOnce(d.i,d.e)}catch(e){}return}if(topic!=="stby"||!cur||p?.identity!==cur.host_id)return;try{const d=JSON.parse(new TextDecoder().decode(pl));stby.on=!!d.on;stby.text=String(d.text||"").slice(0,60);mirOn=!!d.mir;colOk=new Set(Array.isArray(d.col)?d.col.slice(0,2).map(String):[]);applyStby();applyMirror();applyCollab();applyX(d.x)}catch(e){}}).on(RoomEvent.ParticipantDisconnected,refresh)
@@ -403,7 +407,8 @@ function updBar(){
   const bar=$("#bar");if(!bar||!room)return;const lp=room.localParticipant;
   const b=(id,ic,l,on,c="")=>`<button class="rb ${on?"on":""} ${c}" id="${id}"><i>${ic}</i><small>${l}</small></button>`;
   const I={flow:"💬",chat:"📝",off:"🚫"},L={flow:"流れる",chat:"チャット",off:"コメなし"};
-  const hh=(isHost?b("tc","📷","カメラ",lp.isCameraEnabled):"")+(isHost||lp.permissions?.canPublish?b("ts","🖥","画面",lp.isScreenShareEnabled):"")+(isHost?b("tf","🔄","切替",false)+b("tv","📱",outMode==="p"?"縦配信":"横配信",false)+b("tz","🔍","余白"+(fitMode==="crop"?"なし":"ぼかし"),false)+b("tr","↔","反転",mir)+b("tw","⏳","待機",stby.on)+b("tb","🎵","BGM",bgm.playing)+b("tn","🛠","管理",false):"")
+  const cm=isHost||colState==="ok";   /* 配信者 or コラボ承認済み */
+  const hh=(cm?b("tc","📷","カメラ",lp.isCameraEnabled):"")+(cm||lp.permissions?.canPublish?b("ts","🖥","画面",lp.isScreenShareEnabled):"")+(cm?b("tf","🔄","切替",false)+b("tv","📱",outMode==="p"?"縦配信":"横配信",false)+b("tz","🔍","余白"+(fitMode==="crop"?"なし":"ぼかし"),false):"")+(isHost?b("tr","↔","反転",mir)+b("tw","⏳","待機",stby.on)+b("tb","🎵","BGM",bgm.playing)+b("tn","🛠","管理",false):"")
     +(isHost?(colOk.size?b("tx","🤝","コラボ終了",true):""):b("tx",colState==="ok"?"📷":colState==="wait"?"⏳":"🤝",colState==="ok"?(lp.isCameraEnabled?"コラボ中":"カメラ開始"):colState==="wait"?"申請中":"コラボ申請",colState!=="idle"))
     +(isHost?b("tq","📋","申請"+(colReq.size?"("+colReq.size+")":""),colReq.size>0):"")
     +b("tm",lp.isMicrophoneEnabled?"🎙":(isHost?"🔇":"🎤"),lp.isMicrophoneEnabled?"話し中":(isHost?"ミュート":"音声参加"),lp.isMicrophoneEnabled)
@@ -411,7 +416,7 @@ function updBar(){
   bar.innerHTML=hh;
   const hi=$("#hbi");if(hi){hi.innerHTML=hh.replace(/ id="(t[a-z])"/g,' data-h="$1"');hi.querySelectorAll("[data-h]").forEach(x=>x.onclick=()=>$("#"+x.dataset.h)?.click())}
   const t=(id,fn,on)=>$(id)&&($(id).onclick=async()=>{try{await fn(!on)}catch(e){toast("使えません: "+e.message)}updBar();updParts()});
-  t("#tc",v=>lp.setCameraEnabled(v),lp.isCameraEnabled);t("#tm",v=>micToggle(lp,v),lp.isMicrophoneEnabled);
+  t("#tc",v=>camToggle(lp,v),lp.isCameraEnabled);t("#tm",v=>micToggle(lp,v),lp.isMicrophoneEnabled);
   t("#ts",async v=>{
     if(!v)return lp.setScreenShareEnabled(false);
     if(!navigator.mediaDevices?.getDisplayMedia)throw new Error("この端末・ブラウザは画面共有に未対応です（スマホは不可。PCのChrome/Edge/Firefox/Safariで使えます）");
@@ -481,7 +486,19 @@ function onCollab(pl,p){
     updBar();
   }
 }
-async function colStart(){try{await room.localParticipant.setCameraEnabled(true)}catch(e){toast("カメラを開始できません（もう一度タップしてください）: "+e.message)}updBar()}
+async function colStart(){
+  const lp=room.localParticipant;
+  try{await lp.setCameraEnabled(true)}
+  catch(e){
+    const n=e?.name||"",m=String(e?.message||e||"");
+    if(n==="NotFoundError"||/device not found/i.test(m)){
+      /* カメラが無いPCなど：音声だけでコラボに参加する */
+      let ok=false;try{await micToggle(lp,true);ok=true}catch(_){}
+      toast(ok?"カメラが見つからないため、音声のみでコラボに参加します（カメラをつないだら「カメラ開始」を押してください）":"カメラが見つかりません。カメラをつなぐか、他のアプリがカメラを使っていないか確認してください",7000)}
+    else if(n==="NotAllowedError"||/permission|denied/i.test(m))toast("カメラが許可されていません。アドレスバー左の鍵アイコン → カメラ → 許可にして、もう一度タップしてください",7000);
+    else if(n==="NotReadableError"||n==="AbortError")toast("カメラを使えません。Zoom/Discord等の他のアプリがカメラを使っていないか確認してください",7000);
+    else toast("カメラを開始できません（もう一度タップしてください）: "+m)}
+  updBar();updParts()}
 function colApprove(id){
   colOk.forEach(o=>{if(o!==id)colSend(o,{t:"no",r:"end"})});
   colOk=new Set([id]);colReq.delete(id);colSend(id,{t:"ok"});sendStby();applyCollab();renderColReq();updBar();
@@ -874,9 +891,10 @@ const ytid=u=>{u=String(u).trim();const m=u.match(/(?:youtu\.be\/|youtube\.com\/
 function ytLoad(){if(window.YT?.Player)return Promise.resolve();return ytPm||(ytPm=new Promise((ok,ng)=>{const pv=window.onYouTubeIframeAPIReady;window.onYouTubeIframeAPIReady=()=>{pv?.();ok()};const e=document.createElement("script");e.src="https://www.youtube.com/iframe_api";e.onerror=()=>{ytPm=null;ng(new Error("YouTubeを読み込めません"))};document.head.append(e)}))}
 function vlay(){let L=$("#vlay");if(!L){const st=$("#stage");if(!st)return null;L=document.createElement("div");L.id="vlay";L.style.cssText="position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#000";st.after(L)}return L}
 function vClear(){try{vctx?.close()}catch(e){}vctx=null;vg=null;try{ytp?.destroy()}catch(e){}ytp=null;ytRdy=false;ytId=null;ytLast=null;vm=null;if(fileUrl){URL.revokeObjectURL(fileUrl);fileUrl=null}const L=$("#vlay");if(L){L.innerHTML="";L.style.display="none";L.classList.remove("vaudio")}vAu=false}
-async function vStop(){const had=vm||vpubs.length;for(const p of vpubs){try{await room?.localParticipant.unpublishTrack(p.track,true)}catch(e){}}vpubs=[];vClear();if(isHost&&had){vOff=3;vSend()}}
-function vSend(){if(!isHost||!room||room.state!=="connected")return;let o=null;
-  if(vm==="yt"&&ytRdy)try{o={k:"yt",id:ytId,pos:ytp.getCurrentTime()||0,play:ytp.getPlayerState()===1,vol:vVol,a:vAu?1:0}}catch(e){}
+const vMine=()=>vm==="yt"?!ytLast:vpubs.length>0;   /* 自分が流している動画か（受信中ではない） */
+async function vStop(){const had=vm||vpubs.length,mine=isHost||vMine();for(const p of vpubs){try{await room?.localParticipant.unpublishTrack(p.track,true)}catch(e){}}vpubs=[];vClear();if(mine&&had&&(isHost||colState==="ok")){vOff=3;vSend()}}
+function vSend(){if(!(isHost||colState==="ok")||!room||room.state!=="connected")return;let o=null;
+  if(vm==="yt"&&ytRdy&&vMine())try{o={k:"yt",id:ytId,pos:ytp.getCurrentTime()||0,play:ytp.getPlayerState()===1,vol:vVol,a:vAu?1:0}}catch(e){}
   else if(!vm&&vOff>0){o={k:"off"};vOff--}
   if(o)room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(o)),{reliable:true,topic:"vid"}).catch(()=>{})}
 function vVolSet(v){vVol=v;localStorage.setItem("vvol",v);if(vg)vg.gain.value=v;try{if(ytp&&ytRdy)ytp.setVolume(Math.round(v*100))}catch(e){}vSend()}
@@ -914,7 +932,7 @@ async function vYt(d){const L=vlay();if(!L)return;
 function vOn(pl,p,kind,topic){if(topic!=="vid"||!cur||isHost||p?.identity!==cur.host_id)return;let d;try{d=JSON.parse(new TextDecoder().decode(pl))}catch(e){return}
   vLast=Date.now();if(d.k==="off")vClear();else if(d.k==="yt")vYt(d)}
 setInterval(()=>{if(!room)return;if(room!==vHook){vHook=room;room.on(RoomEvent.DataReceived,vOn)}
-  if(isHost)vSend();else if(vm==="yt"&&Date.now()-vLast>10000)vClear();else if(vm==="file"&&!$("#vlay video"))vClear()},2000);
+  if(isHost||(colState==="ok"&&(vMine()||vOff>0))){vSend();if(isHost&&vm==="yt"&&ytLast&&Date.now()-vLast>10000)vClear()}else if(vm==="yt"&&Date.now()-vLast>10000)vClear();else if(vm==="file"&&!$("#vlay video"))vClear()},2000);
 /* ===== YouTube検索（リンクの代わりに言葉で探せる） ===== */
 const YT_INV=["https://yewtu.be","https://inv.nadeko.net","https://invidious.nerdvpn.de"];
 const YT_PIPED=["https://pipedapi.kavin.rocks","https://pipedapi.adminforge.de"];
@@ -1506,6 +1524,139 @@ const _bh8=bindHost;bindHost=function(){_bh8.apply(this,arguments);
   const g=$("#byg"),i=$("#byt");if(!g||!i)return;
   g.onclick=()=>{const u=i.value.trim();if(!u)return;if(ytid(u))hYt(u,true);else ysRender($("#bysr"),u,id=>{$("#bysr").innerHTML="";hYt(id,true)},true)};
   i.onkeydown=e=>{if(e.key==="Enter")g.click()}};
+})();
+
+/* ===== コラボ権限パック：承認されたコラボ相手に「自分の映像・音にだけ効く」機能を解放 =====
+   解放：カメラ / 内外カメ / 縦横 / 余白 / 暗視 / 顔エフェクト / 動画(YouTube・保存動画) / BGM / 画面共有
+   解放しない：配信終了・BAN/NG・ピン・投票・待機画面・タイマー・タイトル変更・コラボ承認など（配信者に影響するもの） */
+(()=>{
+const isNF=e=>{const n=e?.name||"",m=String(e?.message||e||"");return n==="NotFoundError"||n==="OverconstrainedError"||/device not found|requested device/i.test(m)};
+let blackIv=null;
+/* カメラが無い人向け：真っ暗な映像をカメラとして配信する */
+async function publishBlack(lp){
+  if(lp.getTrackPublication(Track.Source.Camera)?.trackName==="blackcam")return;
+  const w=outMode==="p"?360:640,h=outMode==="p"?640:360,cv=document.createElement("canvas");cv.width=w;cv.height=h;
+  const g=cv.getContext("2d"),draw=()=>{g.fillStyle="#000";g.fillRect(0,0,w,h)};draw();
+  const t=cv.captureStream(10).getVideoTracks()[0];clearInterval(blackIv);blackIv=setInterval(draw,200);
+  await lp.publishTrack(t,{source:Track.Source.Camera,name:"blackcam"})}
+async function dropBlack(lp){
+  const pub=lp?.getTrackPublication(Track.Source.Camera);
+  if(pub?.trackName==="blackcam"&&pub.track){clearInterval(blackIv);blackIv=null;try{await lp.unpublishTrack(pub.track,true)}catch(e){}}}
+window.__dropBlack=dropBlack;
+window.camToggle=async function(lp,v){
+  if(!v)return lp.setCameraEnabled(false);
+  await dropBlack(lp);
+  try{return await lp.setCameraEnabled(true)}
+  catch(e){
+    if(!isHost&&colState==="ok"&&isNF(e)){await publishBlack(lp);toast("カメラが見つからないため、真っ暗な画面で参加します",5000);return}
+    throw e}};
+/* コラボ開始（承認直後）：カメラが無ければ黒画面＋マイクで参加 */
+colStart=async function(){
+  const lp=room.localParticipant;
+  await dropBlack(lp);
+  try{await lp.setCameraEnabled(true)}
+  catch(e){
+    const m=String(e?.message||e||""),n=e?.name||"";
+    if(isNF(e)){
+      try{await publishBlack(lp)}catch(x){toast("参加できません: "+(x.message||x),6000)}
+      let ok=false;try{if(!lp.isMicrophoneEnabled){await micToggle(lp,true)}ok=true}catch(_){}
+      toast("カメラが見つからないため、真っ暗な画面でコラボに参加しました"+(ok?"":"（マイクは許可/接続を確認してください）"),7000)}
+    else if(n==="NotAllowedError"||/permission|denied/i.test(m))toast("カメラが許可されていません。アドレスバー左の鍵アイコン → カメラ → 許可にして、もう一度タップしてください",7000);
+    else if(n==="NotReadableError"||n==="AbortError")toast("カメラを使えません。他のアプリがカメラを使っていないか確認してください",7000);
+    else toast("カメラを開始できません（もう一度タップしてください）: "+m)}
+  updBar();updParts()};
+
+/* 動画：配信者が流している間は使えない／配信者の動画が優先 */
+const vGuard=()=>{if(isHost)return true;if(colState!=="ok"){toast("コラボ中のみ使えます");return false}
+  if(vm&&!vMine()){toast("配信者が動画を流している間は使えません");return false}return true};
+const _hYt=hYt;hYt=async function(u,a){if(!vGuard())return;return _hYt.call(this,u,a)};
+const _hFile=hFile;hFile=async function(f){if(!vGuard())return;return _hFile.call(this,f)};
+let vSrc=null,vHostAt=0;
+const _vc=vClear;vClear=function(){vSrc=null;return _vc.apply(this,arguments)};
+vOn=function(pl,p,kind,topic){
+  if(topic!=="vid"||!cur)return;
+  const id=p?.identity,fromHost=id===cur.host_id,fromCol=!!id&&colOk.has(id)&&id!==room?.localParticipant?.identity;
+  if(!fromHost&&!fromCol)return;
+  if(isHost&&fromHost)return;
+  let d;try{d=JSON.parse(new TextDecoder().decode(pl))}catch(e){return}
+  if(fromHost)vHostAt=Date.now();else if(!isHost&&Date.now()-vHostAt<6000)return;   /* 配信者優先 */
+  if(isHost&&vMine())return;                                                         /* 配信者自身の動画が優先 */
+  if(d.k==="off"){if(vMine())return;if(!fromHost&&vSrc!==id)return;vLast=Date.now();vClear();return}
+  if(d.k==="yt"){
+    if(!isHost&&fromHost&&vMine()){vStop()}
+    vLast=Date.now();vYt(d);vSrc=id}};
+
+/* BGM（コラボ用パネル）：自分の音として流れる */
+function cbgmInit(){
+  const pl=$("#player");if(!pl||$("#cbgmbtn"))return;
+  const b=document.createElement("button");b.id="cbgmbtn";b.type="button";b.className="btn";b.textContent="🎵";b.setAttribute("aria-label","BGM");
+  b.style.cssText="position:absolute;right:140px;top:48px;z-index:7;padding:3px 9px;background:#000a;border-radius:50%;font-size:18px";pl.append(b);
+  document.addEventListener("click",e=>{if(e.target.closest?.("#vplus,#fxbtn,#nvbtn"))$("#cbgmp")?.remove()},true);
+  b.onclick=()=>{
+    const old=$("#cbgmp");if(old)return old.remove();
+    $("#fxpan")?.remove();$("#vpan")?.remove();$("#nvpan")?.remove();
+    const d=document.createElement("div");d.id="cbgmp";d.className="box";
+    d.style.cssText="position:absolute;right:8px;top:90px;z-index:9;width:min(300px,92%);max-height:78%;overflow:auto;margin:0";
+    d.innerHTML=`<b>🎵 BGM（ループ再生・みんなに聞こえます）</b>
+    <div class="row" style="margin-top:6px"><select id="bs" style="flex:1;min-width:140px"></select><button type="button" class="btn pri" id="bp">▶ 再生</button></div>
+    <div class="row" style="margin-top:6px"><input type="file" id="bf" accept="audio/*" style="flex:1"></div>
+    <div class="row" style="margin-top:6px"><input id="byt" placeholder="YouTubeのリンクまたは検索ワードで音だけ流す" style="flex:1;min-width:130px"><button type="button" class="btn pri" id="byg">▶</button><button type="button" class="btn" id="byp" aria-label="一時停止/再開">⏯</button><button type="button" class="btn red" id="bys" aria-label="停止">■</button></div><div id="bysr"></div>
+    <div class="row" style="margin-top:6px"><span class="mu">音量</span><input type="range" id="bv" min="0" max="1" step=".05" value="${bcfg.vol}" style="flex:1;padding:0;border:0;background:none;accent-color:var(--pri)"></div>
+    <label class="mu row" style="margin-top:6px"><input type="checkbox" id="bm" style="width:auto" ${bcfg.mon?"checked":""}> 自分にも聞こえるようにする（ヘッドホン推奨）</label>`;
+    pl.append(d);bsFill();bgmUi();
+    const play=async()=>{try{await bgmStart(bcfg.sel)}catch(e){await bgmStop();toast("BGMを配信できません: "+(e.message||e))}};
+    $("#bp").onclick=()=>bgm.playing?bgmStop():play();
+    $("#bs").onchange=e=>{bcfg.sel=e.target.value;if(bgm.playing)play()};
+    $("#bv").oninput=e=>{bcfg.vol=+e.target.value;if(bgm.gain)bgm.gain.gain.value=bcfg.vol};
+    $("#bm").onchange=e=>{bcfg.mon=e.target.checked;if(bgm.mon)bgm.mon.gain.value=bcfg.mon?1:0};
+    $("#bf").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+      if(f.size>80*1024*1024){toast("ファイルが大きすぎます（80MBまで）");e.target.value="";return}
+      try{await bgmInit();const buf=await bgm.ctx.decodeAudioData(await f.arrayBuffer());const id="f:"+Date.now();bf.push({id,name:f.name,buf});bcfg.sel=id;bsFill();toast("読み込みました: "+f.name);if(bgm.playing)play()}
+      catch(err){toast("この音声ファイルは読み込めません")}e.target.value=""};
+    const g=$("#byg"),i=$("#byt");
+    g.onclick=()=>{const u=i.value.trim();if(!u)return;if(ytid(u))hYt(u,true);else ysRender($("#bysr"),u,id=>{$("#bysr").innerHTML="";hYt(id,true)},true)};
+    i.onkeydown=e=>{if(e.key==="Enter")g.click()};
+    $("#byp").onclick=()=>{try{if(vm==="yt"&&ytp){ytp.getPlayerState()===1?ytp.pauseVideo():ytp.playVideo();setTimeout(vSend,300)}}catch(e){}};
+    $("#bys").onclick=()=>{if(vm==="yt")vStop()}}}
+
+/* コラボ状態に合わせてボタンを出し入れ */
+function collabSync(){
+  if(!room||!cur||isHost)return;
+  const pl=$("#player");if(!pl)return;
+  if(colState==="ok"){vplusInit();fxInit();nvInit();cbgmInit()}
+  else{
+    ["vplus","fxbtn","nvbtn","cbgmbtn","vpan","fxpan","nvpan","cbgmp"].forEach(id=>$("#"+id)?.remove());
+    if(bgm.playing)bgmStop();
+    if(vMine())vStop();
+    window.__dropBlack(room.localParticipant)}}
+const _ub=updBar;updBar=function(){_ub.apply(this,arguments);try{collabSync()}catch(e){console.warn(e)}};
+})();
+
+/* ===== 配信の向き（縦/横）に合わせて、枠の形と全画面の向きを自動で合わせる ===== */
+(()=>{
+/* 配信者の向きを視聴者へ伝える */
+const _ss=sendStby;sendStby=function(){try{X.om=outMode}catch(e){}return _ss.apply(this,arguments)};
+const _ax4=applyX;applyX=function(x){_ax4.apply(this,arguments);if(x)X.om=(x.om==="l"||x.om==="p")?x.om:null;applyOri()};
+/* 横長ならtrue / 縦長ならfalse / 分からなければnull */
+function land(){
+  const sv=[...document.querySelectorAll("#stage video.screen")].find(v=>v.videoWidth&&v.style.display!=="none");
+  if(sv)return sv.videoWidth>=sv.videoHeight;                       /* 画面共有があればその形 */
+  if(X.om)return X.om==="l";                                        /* 配信者の「縦配信/横配信」設定 */
+  const cv=[...document.querySelectorAll("#stage video.cam")].find(v=>v.videoWidth);
+  return cv?cv.videoWidth>=cv.videoHeight:null}
+let lastLock=null;
+function applyOri(){
+  const pl=$("#player");if(!pl||!cur)return;
+  if(isHost)X.om=outMode;
+  const L=land();
+  const on=L===true;if(pl.hasAttribute("data-land")!==on)pl.toggleAttribute("data-land",on);
+  const fs=document.fullscreenElement||document.webkitFullscreenElement;
+  if(fs&&L!==null&&screen.orientation?.lock){
+    const o=L?"landscape":"portrait";
+    if(lastLock!==o){lastLock=o;screen.orientation.lock(o).catch(()=>{lastLock=null})}}   /* 全画面にしたら配信の向きに固定 */
+  else if(!fs)lastLock=null}
+setInterval(()=>{try{applyOri()}catch(e){}},400);
+["fullscreenchange","webkitfullscreenchange"].forEach(ev=>document.addEventListener(ev,()=>{lastLock=null;try{applyOri()}catch(e){}}));
 })();
 </script><script>
 if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
