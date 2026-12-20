@@ -163,7 +163,7 @@ function viewAuth(msg="",edit=false){
   <input id="nm" maxlength="24" placeholder="名前" value="${esc(edit?me.username:localStorage.getItem("nm")||"")}" autocomplete="off">
   <div class="icons">${ICONS.map(i=>`<button type="button" class="ic" data-i="${i}">${i}</button>`).join("")}</div>
   <div class="row"><button type="button" class="btn" id="up">📷 写真から選ぶ</button><span id="pv"></span><input type="file" id="uf" accept="image/*" hidden></div>
-  <button class="btn pri" id="go">${edit?"保存":"入る"}</button><div class="err" id="err">${esc(msg)}</div></div>`;
+  <button class="btn pri" id="go">${edit?"保存":"入る"}</button><div class="err" id="err">${esc(msg)}</div><div class="mu" style="font-size:11px">build cx5</div></div>`;
   const mark=()=>app.querySelectorAll(".ic").forEach(b=>b.classList.toggle("on",b.dataset.i===ic));
   const pvr=()=>{$("#pv").innerHTML=ic.startsWith("data:")?ico(ic):""};
   app.querySelectorAll(".ic").forEach(b=>b.onclick=()=>{ic=b.dataset.i;mark();pvr()});mark();pvr();
@@ -757,7 +757,8 @@ function dSc(){const e=$("#dsc");if(!e)return;const a=stby.on?scene:"normal";
   e.innerHTML=Object.entries(SC).map(([k,v])=>`<button class="btn ${a===k?"pri":""}" data-s="${k}">${v[0]} ${v[1]}</button>`).join("");
   e.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>setScene(b.dataset.s))}
 function setScene(k){scene=k;stby.on=k!=="normal";if(k==="wait")stby.text=localStorage.getItem("stbyText")||"まもなく開始します";else if(SC[k][2])stby.text=SC[k][2];applyStby();sendStby();updBar();dSc()}
-function dTick(){
+function dTick(){try{dTick0()}catch(e){console.warn(e)}}
+function dTick0(){
   if(!room||!cur||!isHost||!$("#dst")||!$("#dpr"))return;
   const rp=[...room.remoteParticipants.values()],ids=new Set(rp.map(p=>p.identity));pk=Math.max(pk,ids.size);
   if(dPrev){ids.forEach(i=>{if(!dPrev.has(i))ntfAdd("👋 "+name(i)+" が入室")});dPrev.forEach(i=>{if(!ids.has(i))ntfAdd("🚪 "+name(i)+" が退室")})}dPrev=ids;
@@ -811,6 +812,20 @@ function modBtn(){const pl=$("#player");if(!pl||isHost||!me)return;let b=$("#mdb
   b.onclick=()=>{const m=$("#mdp");if(m)return m.remove();const d=document.createElement("div");d.id="mdp";d.className="box";d.style.cssText="position:absolute;left:8px;bottom:100px;z-index:9;width:min(270px,92%);margin:0";
     d.innerHTML='<b>🛡 モデレーター</b><div class="row" style="margin-top:6px"><input id="mw" placeholder="NGワード" style="flex:1"><button class="btn" data-a="ng">追加</button></div><div class="row" style="margin-top:4px"><input id="mu" placeholder="BANするユーザー名" style="flex:1"><button class="btn" data-a="bn">BAN</button></div><div class="row" style="margin-top:4px"><input id="ms" type="number" min="0" max="300" placeholder="スロー秒(0で解除)" style="flex:1"><button class="btn" data-a="slow">設定</button></div>';
     pl.append(d);d.querySelectorAll("[data-a]").forEach(x=>x.onclick=()=>{const a=x.dataset.a,v=$(a==="ng"?"#mw":a==="bn"?"#mu":"#ms").value;if(!String(v).trim())return;evSend({t:"mod",a,v:String(v).slice(0,40)},true,cur.host_id);toast("送信しました")})}}
+
+/* ===== 引っ張って再読み込み ===== */
+(function(){let y0=null,pull=0,ind=null;
+const mk=()=>{ind=document.createElement("div");ind.style.cssText="position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translate(-50%,-60px);z-index:9999;background:var(--p2);border:1px solid var(--pri);border-radius:999px;padding:6px 14px;font-size:13px;pointer-events:none";document.body.append(ind)};
+const reset=()=>{ind?.remove();ind=null;pull=0;y0=null};
+addEventListener("touchstart",e=>{y0=null;if(e.touches.length!==1||scrollY>0)return;if(e.target.closest?.("input,textarea,select,video,#player,#cqm,#mdp"))return;y0=e.touches[0].clientY},{passive:true});
+addEventListener("touchmove",e=>{if(y0===null)return;pull=e.touches[0].clientY-y0;if(pull<=8||scrollY>0){ind?.remove();ind=null;return}
+  if(!ind)mk();ind.style.transform=`translate(-50%,${-60+Math.min(pull,110)*.8}px)`;ind.textContent=pull>=90?"↻ 離して再読み込み":"↓ 引っ張って再読み込み"},{passive:true});
+addEventListener("touchend",async()=>{const go=pull>=90;if(!go)return reset();
+  if(cur&&isHost&&!confirm("配信を中断して再読み込みしますか？"))return reset();
+  if(ind){ind.style.transform="translate(-50%,0)";ind.textContent="更新中…"}
+  try{if(navigator.onLine&&window.caches){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}}catch(e){}
+  location.reload()});
+addEventListener("touchcancel",reset)})();
 
 async function viewAdmin(){
   await leave();
