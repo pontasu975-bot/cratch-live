@@ -1954,6 +1954,31 @@ function addRecBtn(){
 const _os8=openStream;openStream=async function(){const r=await _os8.apply(this,arguments);try{addRecBtn()}catch(e){}return r};
 const _lv8=leave;leave=async function(){recStop();return _lv8.apply(this,arguments)};
 })();
+
+/* ===== 画像・動画を選ぶと大画面が解除される問題の対策：選び終わったら大画面に自動で戻す ===== */
+(()=>{
+let at=0,want=false,tapH=null;
+const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
+const enter=()=>{const p=document.querySelector("#player");if(!p||fsEl())return Promise.resolve(!!fsEl());
+  try{const r=p.requestFullscreen?p.requestFullscreen():p.webkitRequestFullscreen?.();return Promise.resolve(r).then(()=>true,()=>false)}catch(e){return Promise.resolve(false)}};
+const done=()=>{want=false;if(tapH){document.removeEventListener("pointerdown",tapH,true);tapH=null}};
+async function back(){
+  if(!want||fsEl())return;
+  if(await enter()){done();return}
+  if(tapH)return;
+  toast("画面をタップすると大画面に戻ります",4000);
+  tapH=()=>{enter().then(ok=>{if(ok||fsEl())done()})};
+  document.addEventListener("pointerdown",tapH,true)}
+document.addEventListener("click",e=>{
+  const t=e.target;if(t&&t.matches&&t.matches('input[type="file"]')&&fsEl()){at=Date.now();want=true}},true);
+["fullscreenchange","webkitfullscreenchange"].forEach(ev=>document.addEventListener(ev,()=>{
+  if(fsEl()){done();return}
+  if(at&&Date.now()-at<120000)want=true}));
+document.addEventListener("change",e=>{if(e.target&&e.target.matches&&e.target.matches('input[type="file"]'))setTimeout(back,150)},true);
+document.addEventListener("cancel",e=>{if(e.target&&e.target.matches&&e.target.matches('input[type="file"]'))setTimeout(back,150)},true);
+addEventListener("focus",()=>{setTimeout(back,400)});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)setTimeout(back,400)});
+})();
 </script><script>
 if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").then(function(r){try{r.update()}catch(e){}}).catch(function(){})});
 (function(){var ev;
