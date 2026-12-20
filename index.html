@@ -1036,12 +1036,12 @@ function nvInit(){const pl=$("#player");if(!pl||$("#nvbtn"))return;
       d.innerHTML='<b>🌙 暗視モード</b><div class="row" style="margin-top:6px">'+Object.entries(NVN).map(([k,v])=>`<button type="button" class="btn ${nvMode===k?"pri":""}" data-n="${k}">${v}</button>`).join("")+'</div>'
         +'<div class="row" style="margin-top:6px"><span>明るさ</span><input type="range" id="nvk" min="1.2" max="3.5" step=".1" '+sl+'></div>'
         +(ec?'<div class="row" style="margin-top:6px"><span>カメラ露出</span><input type="range" id="nve" min="'+ec.min+'" max="'+ec.max+'" step="'+(ec.step||.1)+'" '+sl+'></div>':"")
-        +(c.torch?'<div class="row" style="margin-top:6px"><button type="button" class="btn" id="nvt">🔦 ライト ON/OFF</button></div>':"")
+        +'<div class="row" style="margin-top:6px"><button type="button" class="btn" id="nvt">🔦 ライト ON/OFF</button></div>'+(c.torch?'':'<div class="mu" style="font-size:12px">カメラが「ライト非対応」と報告中（現在: '+(()=>{try{return src().getSettings().facingMode||"向き不明"}catch(e){return"カメラなし"}})()+'）。前面カメラなら 🔄 で背面にしてから開き直してください。</div>')
         +'<p class="mu" style="font-size:12px;margin:6px 0 0">暗い場所で映像が見づらいときに使います。明るくしすぎるとザラつきます。ライトと露出は、対応しているカメラ（主にAndroidの背面カメラ）でだけ表示されます。</p>';
       d.querySelectorAll("[data-n]").forEach(x=>x.onclick=()=>{nvMode=x.dataset.n;localStorage.setItem("nvMode",nvMode);draw()});
       const k=$("#nvk");k.value=nvLv;k.oninput=()=>{nvLv=+k.value;localStorage.setItem("nvLv",nvLv)};
       const e=$("#nve");if(e){try{e.value=src().getSettings().exposureCompensation||0}catch(x){}e.oninput=()=>src().applyConstraints({advanced:[{exposureCompensation:+e.value}]}).catch(()=>toast("この端末では露出を変えられません"))}
-      const t=$("#nvt");if(t)t.onclick=()=>{nvTorch=!nvTorch;src().applyConstraints({advanced:[{torch:nvTorch}]}).catch(()=>{nvTorch=false;toast("ライトを点けられません")})}};
+      const t=$("#nvt");if(t)t.onclick=async()=>{const want=!nvTorch;try{await src().applyConstraints({advanced:[{torch:want}]});nvTorch=want}catch(e){nvTorch=false;toast("ライトを点けられません: "+(e&&(e.name?e.name+" ":"")+(e.message||e)),7000)}}};
     draw()}}
 const _bh6=bindHost;bindHost=function(){_bh6();nvInit()};
 
