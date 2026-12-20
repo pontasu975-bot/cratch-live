@@ -1847,6 +1847,43 @@ const _up9=updParts;updParts=function(){_up9.apply(this,arguments);try{renderStr
 const _us9=updSpeaking;updSpeaking=function(){_us9.apply(this,arguments);try{renderStrip()}catch(e){}};
 setInterval(()=>{try{if(cur&&room)renderStrip()}catch(e){}},2500);
 
+/* --- 録画：画面に載るコメント等を録画用の絵に写す --- */
+function rr(g,x,y,w,h,r){r=Math.max(0,Math.min(r,w/2,h/2));g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+function drawDom(g,root,pr,sx,sy){
+  const walk=(el,op,top)=>{
+    const cs=getComputedStyle(el);if(cs.display==="none"||cs.visibility==="hidden")return;
+    const o=op*(+cs.opacity);if(o<.02)return;
+    const b=el.getBoundingClientRect(),x=(b.left-pr.left)*sx,y=(b.top-pr.top)*sy,w=b.width*sx,h=b.height*sy;
+    const k=el.offsetHeight>0?Math.min(4,Math.max(.05,b.height/el.offsetHeight)):1;
+    g.save();g.globalAlpha=Math.min(1,o);
+    if(!top&&w>0&&h>0){
+      const rad=(parseFloat(cs.borderTopLeftRadius)||0)*k*sx,bg=cs.backgroundColor;
+      if(bg&&bg!=="rgba(0, 0, 0, 0)"&&bg!=="transparent"){g.fillStyle=bg;rr(g,x,y,w,h,rad);g.fill()}
+      const bw=(parseFloat(cs.borderTopWidth)||0)*k*sx;
+      if(bw>0&&cs.borderTopStyle!=="none"&&cs.borderTopColor!=="rgba(0, 0, 0, 0)"){g.strokeStyle=cs.borderTopColor;g.lineWidth=bw;rr(g,x+bw/2,y+bw/2,w-bw,h-bw,rad);g.stroke()}}
+    if(el.tagName==="IMG"){if(el.complete&&el.naturalWidth)try{g.drawImage(el,x,y,w,h)}catch(e){}g.restore();return}
+    el.childNodes.forEach(n=>{
+      if(n.nodeType===1){walk(n,o,false);return}
+      if(n.nodeType!==3||!n.data.trim())return;
+      const rg=document.createRange();rg.selectNodeContents(n);const rs=rg.getClientRects();if(!rs.length)return;
+      const fpx=(parseFloat(cs.fontSize)||14)*k*sx;
+      g.font=cs.fontStyle+" "+cs.fontWeight+" "+fpx+"px "+cs.fontFamily;g.textBaseline="middle";g.textAlign="left";
+      const sh=cs.textShadow&&cs.textShadow!=="none";
+      const put=(t,l,tp,hh)=>{const px=(l-pr.left)*sx,py=(tp-pr.top+hh/2)*sy;if(sh){g.lineWidth=Math.max(2,fpx/8);g.strokeStyle="#000";g.lineJoin="round";g.strokeText(t,px,py)}g.fillStyle=cs.color;g.fillText(t,px,py)};
+      if(rs.length===1){put(n.data.replace(/\s+/g," "),rs[0].left,rs[0].top,rs[0].height);return}
+      const lines=[];
+      for(let i=0;i<n.data.length;i++){
+        const c=n.data[i];rg.setStart(n,i);rg.setEnd(n,i+1);const r=rg.getBoundingClientRect();
+        if(!r.width&&/\s/.test(c))continue;
+        let L=lines[lines.length-1];
+        if(!L||Math.abs(r.top-L.top)>r.height*.5){L={left:r.left,top:r.top,h:r.height,t:""};lines.push(L)}
+        L.t+=c}
+      lines.forEach(L=>put(L.t,L.left,L.top,L.h))});
+    g.restore()};
+  walk(root,1,true)}
+function drawOverlays(g,p,pr,sx,sy){
+  ["#flow","#chatov","#spk","#stl","#pstrip","#xv"].forEach(q=>{const r=p.querySelector(q);if(r)try{drawDom(g,r,pr,sx,sy)}catch(e){}})}
+
 /* --- 録画 --- */
 let rec=null;
 const pickMime=()=>{if(!window.MediaRecorder)return"";return["video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(t=>MediaRecorder.isTypeSupported(t))||""};
@@ -1872,9 +1909,10 @@ async function recStart(){
     const pr=p.getBoundingClientRect();if(pr.width<2||pr.height<2)return;
     const sx=W/pr.width,sy=H/pr.height;
     g.globalAlpha=1;g.fillStyle="#000";g.fillRect(0,0,W,H);
-    p.querySelectorAll("#stage video,#imgl img").forEach(v=>{
+    p.querySelectorAll("#stage video,#vlay,#vlay video,#imgl img").forEach(v=>{
       const cs=getComputedStyle(v);if(cs.display==="none"||cs.visibility==="hidden")return;
       const b=v.getBoundingClientRect();if(b.width<2||b.height<2)return;
+      if(v.id==="vlay"){if(!v.classList.contains("vaudio")){g.fillStyle="#000";g.fillRect((b.left-pr.left)*sx,(b.top-pr.top)*sy,b.width*sx,b.height*sy)}return}
       const isV=v.tagName==="VIDEO",vw=isV?v.videoWidth:v.naturalWidth,vh=isV?v.videoHeight:v.naturalHeight;
       if(!vw||!vh||(isV&&v.readyState<2))return;
       const cover=cs.objectFit==="cover",sc=cover?Math.max(b.width/vw,b.height/vh):Math.min(b.width/vw,b.height/vh);
@@ -1885,6 +1923,7 @@ async function recStart(){
       try{g.drawImage(v,-dw*sx/2,-dh*sy/2,dw*sx,dh*sy)}catch(e){}
       g.restore()});
     if(stby.on){g.fillStyle="#000";g.fillRect(0,0,W,H);g.fillStyle="#fff";g.font="bold "+Math.round(W/16)+"px sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillText(stby.text||"",W/2,H/2)}
+    drawOverlays(g,p,pr,sx,sy);
   };
   draw();
   const mime=pickMime(),vs=cv.captureStream(30);
@@ -1905,7 +1944,7 @@ async function recStart(){
     toast("録画を保存しました（ダウンロード/ファイルを確認）",6000)};
   mr.start(1000);rec={mr};
   const b=$("#rcb");if(b){b.classList.add("rec");b.textContent="⏹ 00:00"}
-  toast("録画開始：配信の映像と音声だけを録画します（メニュー・コメントは映りません）",5000)}
+  toast("録画開始：配信の映像・音声と、コメント・画像・動画など画面に載るものを録画します（操作ボタンは映りません）",6000)}
 function recStop(){try{rec&&rec.mr.state!=="inactive"&&rec.mr.stop()}catch(e){}}
 function addRecBtn(){
   const c=document.querySelector(".ctl");if(!c||c.querySelector("#rcb"))return;
