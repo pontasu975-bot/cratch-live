@@ -94,7 +94,8 @@ table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-top:1px soli
 #hb:not(.open) #hbi{display:none}
 #hbi{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 10px;background:#000b;border-radius:12px;padding:8px 10px;max-height:60vh;overflow:auto}
 #hbi .rb{color:#fff}#hbi .rb i{width:44px;height:44px;font-size:20px}#hbi .rb small{font-size:10px}
-#hbt{width:40px;height:40px;border-radius:50%;border:0;background:#000b;color:#fff;font-size:18px;cursor:pointer}
+#hbr{display:flex;gap:8px;align-items:center}
+#hbt,#hbf{width:40px;height:40px;border-radius:50%;border:0;background:#000b;color:#fff;font-size:18px;cursor:pointer;touch-action:manipulation}
  #stl{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:4}
 .sf{position:absolute;bottom:56px;right:calc(14px + var(--x));font-size:clamp(26px,7vw,40px);line-height:1;animation:sfr var(--d) cubic-bezier(.2,.6,.4,1) forwards}
 .sf span{display:block;animation:sfs calc(var(--d)/1.5) ease-in-out infinite}
@@ -254,7 +255,7 @@ async function openStream(id){
     <div class="ctl"><select id="cm" aria-label="コメント表示"><option value="flow">流れる</option><option value="chat">チャット</option><option value="off">非表示</option></select><button id="sh" aria-label="スクショ">📸</button><button id="pp" aria-label="ミニ画面">⧉</button><button id="fs" aria-label="全画面">⛶</button></div>
     <div id="stl"></div><div id="stp">${STAMPS.map(e=>`<button type="button" class="sb" data-e="${e}" aria-label="スタンプ ${e}">${e}</button>`).join("")}</div>
     <form class="cbar" id="cf"><input id="ci" maxlength="200" placeholder="コメントを送信" autocomplete="off"><button type="button" class="btn" id="lk" aria-label="ハート">❤️</button><button type="button" class="btn" id="stt" aria-label="スタンプ">🩷</button><button class="btn pri">送信</button></form>
-    ${isHost?`<div id="hb"><div id="hbi"></div><button id="hbt" aria-label="操作パネルの開閉">△</button></div>`:""}<div id="gate"></div></div>
+    ${isHost?`<div id="hb"><div id="hbi"></div><div id="hbr"><button id="hbf" aria-label="カメラ内外切替">🔄</button><button id="hbt" aria-label="操作パネルの開閉">△</button></div></div>`:""}<div id="gate"></div></div>
    <div class="info"><h2>${esc(s.title)}</h2><div class="mu">${esc(name(s.host_id))} ・ 同接 <b id="vc">0</b> ・ ⏱ <b id="up">-</b> ・ ❤ <b id="lkt">0</b></div>${isHost?hostPanel():""}<div class="bar" id="bar"></div></div></div>
    <aside><h3>音声参加者</h3><label class="mu row" style="font-size:12px;margin-bottom:6px"><input type="checkbox" id="nsw" style="width:auto"> 🎙 ノイズ除去（自分のマイク）</label><div id="parts"></div><h3>オンライン</h3><div id="online"></div></aside></div>`;
   bindTop();renderOnline();
@@ -717,6 +718,7 @@ function bsFill(){
   sel.value=bcfg.sel;if(sel.value!==bcfg.sel){sel.value=BGS[0].id;bcfg.sel=sel.value}
 }
 function bindHost(){
+  $("#hbf").onclick=()=>$("#tf")?.click();
   $("#hbt").onclick=()=>{const o=$("#hb").classList.toggle("open");$("#hbt").textContent=o?"▽":"△"};
   bsFill();bgmUi();
   const play=async()=>{try{await bgmStart(bcfg.sel)}catch(e){await bgmStop();toast("BGMを配信できません: "+(e.message||e))}};
