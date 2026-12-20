@@ -2033,6 +2033,40 @@ function addBtn(){
 const _os7=openStream;openStream=async function(){const r=await _os7.apply(this,arguments);try{addBtn()}catch(e){}return r};
 const _lv7=leave;leave=async function(){document.getElementById("csp")?.remove();return _lv7.apply(this,arguments)};
 })();
+
+/* ===== Androidの「戻る」で1つ前の画面に戻る（履歴を積む） ===== */
+(()=>{
+let popping=false,curView="home";
+const cs=()=>(history.state&&history.state.v)||null,url=()=>location.pathname+location.search;
+const put=(v,id,rep)=>{try{history[rep?"replaceState":"pushState"]({v,id},"",url())}catch(e){}};
+const _vh=viewHome,_os=openStream,_va=viewAdmin,_au=viewAuth;
+viewHome=async function(){
+  if(!popping){
+    if(!cs())put("home",null,true);
+    else if(cs()!=="home"){history.back();return}}   /* 画面を離れる操作は「戻る」と同じ扱いにして履歴をそろえる */
+  curView="home";return _vh.apply(this,arguments)};
+openStream=async function(id){
+  if(!popping)put("stream",id,cs()==="stream");
+  curView="stream";return _os.apply(this,arguments)};
+viewAdmin=async function(){
+  if(!popping&&cs()!=="admin")put("admin");
+  curView="admin";return _va.apply(this,arguments)};
+viewAuth=function(msg,edit){
+  if(edit){if(!popping&&cs()!=="auth")put("auth");curView="auth"}
+  return _au.apply(this,arguments)};
+addEventListener("popstate",async e=>{
+  if(!me)return;
+  const st=e.state||{},v=st.v||"home";
+  if(curView==="stream"&&v!=="stream"&&isHost&&room&&room.state==="connected"){
+    if(!confirm("配信中です。この画面を離れると配信が止まります。離れますか？")){put("stream",cur&&cur.id);return}}
+  popping=true;
+  try{
+    if(v==="stream"&&st.id)await openStream(st.id);
+    else if(v==="admin")await viewAdmin();
+    else await viewHome()}
+  catch(err){console.warn(err)}
+  finally{popping=false}});
+})();
 </script><script>
 if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").then(function(r){try{r.update()}catch(e){}}).catch(function(){})});
 (function(){var ua=navigator.userAgent,ios=/iphone|ipad|ipod/i.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1),st=navigator.standalone||(window.matchMedia&&matchMedia("(display-mode: standalone)").matches);
