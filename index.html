@@ -163,7 +163,7 @@ function viewAuth(msg="",edit=false){
   <input id="nm" maxlength="24" placeholder="名前" value="${esc(edit?me.username:localStorage.getItem("nm")||"")}" autocomplete="off">
   <div class="icons">${ICONS.map(i=>`<button type="button" class="ic" data-i="${i}">${i}</button>`).join("")}</div>
   <div class="row"><button type="button" class="btn" id="up">📷 写真から選ぶ</button><span id="pv"></span><input type="file" id="uf" accept="image/*" hidden></div>
-  <button class="btn pri" id="go">${edit?"保存":"入る"}</button><div class="err" id="err">${esc(msg)}</div><div class="mu" style="font-size:11px">build cx10</div></div>`;
+  <button class="btn pri" id="go">${edit?"保存":"入る"}</button><div class="err" id="err">${esc(msg)}</div><div class="mu" style="font-size:11px">build cx11</div></div>`;
   const mark=()=>app.querySelectorAll(".ic").forEach(b=>b.classList.toggle("on",b.dataset.i===ic));
   const pvr=()=>{$("#pv").innerHTML=ic.startsWith("data:")?ico(ic):""};
   app.querySelectorAll(".ic").forEach(b=>b.onclick=()=>{ic=b.dataset.i;mark();pvr()});mark();pvr();
@@ -999,6 +999,299 @@ async function viewAdmin(){
     tr.querySelector(".r").onchange=upd;tr.querySelector(".s").onchange=upd;
     tr.querySelector(".del").onclick=async()=>{if(confirm(u.username+" を削除しますか？")&&await call({action:"delete",user_id:u.id}))viewAdmin()}});
 }
+
+/* ===== cx11：便利機能パック（既存機能には手を入れず、上から追加） ===== */
+(()=>{
+const LS=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}};
+const LW=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const D={snd:1,ment:1,wake:1,dbl:1,keys:1,tts:0,ttsr:1,fs:1,op:1,sp:1,theme:"dark",acc:"#ff4d9d",rem:0};
+const C=Object.assign({},D,LS("xcfg",{}));
+const save=()=>LW("xcfg",C);
+const SW=["#ff4d9d","#9146ff","#2f81f7","#00c2a8","#ffb020","#ff6b3d"];
+const pad=n=>String(n).padStart(2,"0");
+const hm=t=>{const d=new Date(t);return pad(d.getHours())+":"+pad(d.getMinutes())};
+const dur=s=>{s=Math.max(0,Math.floor(s));return s>=3600?(s/3600|0)+"時間"+pad(s/60%60|0)+"分":s>=60?(s/60|0)+"分":s+"秒"};
+const safeName=s=>String(s||"log").replace(/[\\\/:*?"<>|]/g,"_").slice(0,40);
+let xlog=[],xt={tm:null},muted=false,unread=0,remMark=null,fired=0,sq=0,wl=null,mod=null;
+let streams=[],fav=new Set(LS("xfav",[])),q="",deep=(location.hash.match(/^#s=([\w-]+)/)||[])[1]||null;
+
+/* ---------- CSS ---------- */
+const css=document.createElement("style");css.textContent=`
+.ztb{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.ztb .btn{padding:5px 10px;font-size:13px}
+#zmod{position:fixed;inset:0;z-index:120;background:#000a;display:grid;place-items:center;padding:12px}
+#zmod .zb{background:var(--p1);color:var(--tx);border:1px solid var(--ln);border-radius:12px;width:min(520px,100%);max-height:86vh;overflow:auto;padding:14px;box-shadow:0 10px 40px #000a}
+#zmod h3{margin:0}#zmod .row{margin:6px 0}#zmod hr{border:0;border-top:1px solid var(--ln);margin:10px 0}
+.zch{display:flex;flex-wrap:wrap;gap:6px}.zch .btn{font-weight:500}
+.zsw{width:28px;height:28px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}.zsw.on{border-color:var(--tx)}
+.zlg{max-height:50vh;overflow:auto;font-size:13px;border:1px solid var(--ln);border-radius:8px;padding:6px}.zlg>div{padding:3px 0;border-bottom:1px solid var(--ln)}.zlg b{cursor:pointer}
+.zstar{position:absolute;right:8px;top:6px;background:#0008;border:0;border-radius:50%;width:30px;height:30px;font-size:16px;cursor:pointer;color:#ffd54a}
+.zoff{position:fixed;left:0;right:0;top:0;z-index:9998;background:#b45309;color:#fff;text-align:center;padding:calc(4px + env(safe-area-inset-top)) 8px 4px;font-size:13px}
+#ztm{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:7;background:#000c;border:1px solid var(--pri);border-radius:999px;padding:4px 16px;font-weight:800;font-size:clamp(14px,3.6vw,22px);pointer-events:none;white-space:nowrap;color:#fff}
+.xth .top,.xth .info,.xth aside{display:none!important}.xth .watch{grid-template-columns:1fr!important;max-width:none;padding:0}
+.zhist td{padding:4px;font-size:13px}
+`;document.head.append(css);
+
+/* ---------- 見た目（テーマ・アクセント色・コメント表示） ---------- */
+function look(){
+  document.documentElement.style.setProperty("--pri",C.acc);
+  let st=document.getElementById("zthm");if(!st){st=document.createElement("style");st.id="zthm";document.head.append(st)}
+  const L=C.theme==="light";
+  st.textContent=`.fl{font-size:calc(clamp(16px,3vw,28px)*${C.fs})!important;opacity:${C.op}}`+(L?`:root{--bg:#f4f4f6;--p1:#fff;--p2:#ececf0;--ln:#d4d4da;--tx:#18181b;--mu:#5c5c68;color-scheme:light}#player{--bg:#0e0e10;--p1:#18181b;--p2:#1f1f23;--ln:#2f2f35;--tx:#efeff1;--mu:#adadb8;color:#efeff1}.btn:hover{background:#dcdce2}.btn.pri,.btn.red,.btn.on{color:#fff}`:"");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content",L?"#ffffff":"#18181b");
+}
+look();
+
+/* ---------- 通知音 ---------- */
+let actx=null;
+function beep(f=880,d=.12){if(!C.snd)return;try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();if(actx.state==="suspended")actx.resume();
+  const o=actx.createOscillator(),g=actx.createGain(),n=actx.currentTime;o.frequency.value=f;g.gain.value=.0001;o.connect(g);g.connect(actx.destination);
+  g.gain.exponentialRampToValueAtTime(.15,n+.01);g.gain.exponentialRampToValueAtTime(.0001,n+d);o.start(n);o.stop(n+d+.02)}catch(e){}}
+
+/* ---------- 読み上げ ---------- */
+function speak(t){const ss=window.speechSynthesis;if(!C.tts||!ss||sq>4)return;
+  t=String(t).replace(/https?:\/\/\S+/g,"リンク").slice(0,70);const u=new SpeechSynthesisUtterance(t);u.lang="ja-JP";u.rate=C.ttsr;sq++;u.onend=u.onerror=()=>{sq=Math.max(0,sq-1)};ss.speak(u)}
+
+/* ---------- 画面スリープ防止・タブタイトル ---------- */
+async function wake(){try{if(!C.wake||!cur||!navigator.wakeLock||document.hidden)return;if(wl&&!wl.released)return;wl=await navigator.wakeLock.request("screen")}catch(e){}}
+function wakeOff(){try{wl?.release()}catch(e){}wl=null}
+function title(){const t=(unread?"("+unread+") ":"")+(cur?"🔴 "+cur.title+" – Cratch Live":"Cratch Live");if(document.title!==t)document.title=t}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){unread=0;title();wake()}});
+
+/* ---------- 汎用モーダル ---------- */
+function closeModal(){mod?.remove();mod=null}
+function modal(ttl,html,bind){closeModal();const m=document.createElement("div");m.id="zmod";
+  m.innerHTML=`<div class="zb" role="dialog" aria-label="${esc(ttl)}"><div class="row" style="justify-content:space-between"><h3>${esc(ttl)}</h3><button type="button" class="btn" data-x aria-label="閉じる">✕</button></div><div id="zmc">${html}</div></div>`;
+  m.onclick=e=>{if(e.target===m||e.target.closest("[data-x]"))closeModal()};
+  (document.fullscreenElement||document.body).append(m);mod=m;if(bind)bind(m.querySelector("#zmc"));return m}
+
+/* ---------- 設定 ---------- */
+function settings(){
+  const tg=(k,l)=>`<label class="row"><input type="checkbox" data-k="${k}" style="width:auto"> ${l}</label>`;
+  const sl=(k,l,mn,mx,st)=>`<div class="row"><span style="width:130px">${l}</span><input type="range" data-k="${k}" min="${mn}" max="${mx}" step="${st}" style="flex:1;padding:0;border:0;background:none;accent-color:var(--pri)"></div>`;
+  modal("⚙ 設定",`<div class="row"><span style="width:130px">テーマ</span><button type="button" class="btn" data-th="dark">🌙 ダーク</button><button type="button" class="btn" data-th="light">☀ ライト</button></div>
+  <div class="row"><span style="width:130px">アクセント色</span>${SW.map(c=>`<button type="button" class="zsw" data-ac="${c}" style="background:${c}" aria-label="色 ${c}"></button>`).join("")}</div><hr>
+  ${sl("fs","コメントの大きさ",.7,1.8,.1)}${sl("op","コメントの濃さ",.3,1,.05)}${sl("sp","流れる速さ",.5,2,.1)}<hr>
+  ${tg("snd","通知音（配信開始・コラボ希望・呼びかけ）")}${tg("ment","「@自分の名前」で呼ばれたら通知")}${tg("tts","コメントを読み上げる")}${sl("ttsr","読み上げの速さ",.6,2,.1)}
+  ${tg("wake","配信中は画面を暗くしない")}${tg("dbl","画面をダブルタップ／ダブルクリックでハート")}${tg("keys","キーボードショートカット")}
+  <div class="row"><span style="width:130px">時間リマインダー</span><select data-k="rem" style="flex:1"><option value="0">なし</option><option value="30">30分ごと</option><option value="60">60分ごと</option><option value="90">90分ごと</option></select></div>
+  <div class="row"><button type="button" class="btn" id="zrs">初期値に戻す</button></div>`,el=>{
+    const sync=()=>{el.querySelectorAll("[data-k]").forEach(i=>{const v=C[i.dataset.k];if(i.type==="checkbox")i.checked=!!v;else i.value=v});
+      el.querySelectorAll("[data-th]").forEach(b=>b.classList.toggle("pri",b.dataset.th===C.theme));
+      el.querySelectorAll("[data-ac]").forEach(b=>b.classList.toggle("on",b.dataset.ac===C.acc))};
+    el.querySelectorAll("[data-k]").forEach(i=>{const f=()=>{const k=i.dataset.k;C[k]=i.type==="checkbox"?(i.checked?1:0):+i.value;
+      if(k==="tts"&&!C.tts)window.speechSynthesis?.cancel();if(k==="wake"){C.wake?wake():wakeOff()}if(k==="rem")remMark=null;save();look()};i.oninput=f;i.onchange=f});
+    el.querySelectorAll("[data-th]").forEach(b=>b.onclick=()=>{C.theme=b.dataset.th;save();look();sync()});
+    el.querySelectorAll("[data-ac]").forEach(b=>b.onclick=()=>{C.acc=b.dataset.ac;save();look();sync()});
+    el.querySelector("#zrs").onclick=()=>{Object.assign(C,D);save();look();sync();remMark=null};
+    sync()})}
+
+/* ---------- コメントログ ---------- */
+function logModal(){
+  if(!cur)return;
+  modal("💬 コメントログ",`<input id="zls" placeholder="🔍 検索（本文・名前）"><div class="zlg" id="zll" style="margin-top:8px"></div><div class="row"><button type="button" class="btn" id="zld">📥 テキスト保存</button><button type="button" class="btn" id="zlc">📋 コピー</button><span class="mu" id="zln"></span></div><p class="mu" style="font-size:12px;margin:0">名前をタップすると @呼びかけ を入力欄に入れます。${isHost?"📌でピン留めできます。":""}</p>`,el=>{
+    let shown=[];
+    const draw=()=>{const s=el.querySelector("#zls").value.trim().toLowerCase();
+      shown=xlog.filter(l=>!s||(l.b+" "+name(l.u)).toLowerCase().includes(s)).slice(-300);
+      const L=el.querySelector("#zll");
+      L.innerHTML=shown.map((l,i)=>`<div><span class="mu">${hm(l.t)}</span> <b data-u="${esc(l.u)}">${ico(icon(l.u))} ${esc(name(l.u))}</b> ${esc(l.b)}${isHost?` <button type="button" class="btn" data-pin="${i}" style="padding:0 6px" aria-label="ピン留め">📌</button>`:""}</div>`).join("")||'<div class="mu">コメントはまだありません</div>';
+      el.querySelector("#zln").textContent=shown.length+"件";L.scrollTop=L.scrollHeight};
+    draw();el.querySelector("#zls").oninput=draw;
+    el.querySelector("#zll").onclick=e=>{
+      const p=e.target.closest("[data-pin]");
+      if(p&&isHost){const l=shown[+p.dataset.pin];if(l){X.pin={n:name(l.u),b:l.b.slice(0,80)};sendStby();renderXv();toast("ピン留めしました")}return}
+      const b=e.target.closest("[data-u]");if(!b)return;const i=$("#ci");
+      if(i){i.value+=(i.value&&!i.value.endsWith(" ")?" ":"")+"@"+name(b.dataset.u)+" ";closeModal();i.focus()}};
+    const txt=()=>xlog.map(l=>hm(l.t)+" "+name(l.u)+": "+l.b).join("\n");
+    el.querySelector("#zld").onclick=()=>{const b=new Blob([txt()],{type:"text/plain"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="chat-"+safeName(cur?.title)+"-"+Date.now()+".txt";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+    el.querySelector("#zlc").onclick=async()=>{try{await navigator.clipboard.writeText(txt());toast("コピーしました")}catch(e){toast("コピーできません")}}})}
+
+/* ---------- 視聴者一覧 ---------- */
+function viewers(){
+  if(!room||!cur)return toast("接続中です");
+  const all=[room.localParticipant,...room.remoteParticipants.values()];
+  modal("👥 視聴者（"+all.length+"人）",all.map(p=>`<div class="row"><i class="av">${ico(icon(p.identity))}</i><span style="flex:1">${esc(name(p.identity))}${p.identity===cur.host_id?" 👑":""}${p.identity===me.id?"（あなた）":""}${X.bn.includes(p.identity)?" 🚫":""}</span><em>${p.isMicrophoneEnabled?"🎙":""}${p.isCameraEnabled?"📷":""}</em>${p.identity!==me.id?`<button type="button" class="btn" data-u="${esc(p.identity)}">@</button>`:""}${isHost&&p.identity!==me.id&&!X.bn.includes(p.identity)?`<button type="button" class="btn red" data-b="${esc(p.identity)}">BAN</button>`:""}</div>`).join(""),el=>{
+    el.querySelectorAll("[data-u]").forEach(b=>b.onclick=()=>{const i=$("#ci");if(i){i.value+=(i.value&&!i.value.endsWith(" ")?" ":"")+"@"+name(b.dataset.u)+" ";closeModal();i.focus()}});
+    el.querySelectorAll("[data-b]").forEach(b=>b.onclick=()=>{const id=b.dataset.b;if(!confirm(name(id)+" をBAN（コメント禁止）にしますか？"))return;X.bn=[...new Set([...X.bn,id])].slice(-50);sendStby();renderXv();toast(name(id)+" をBANしました");viewers()})})}
+
+/* ---------- 定型文・絵文字 ---------- */
+const QP0=["こんにちは👋","草","888","おつかれさま！","いいね👍","初見です","なるほど〜","ナイス！","ありがとう"];
+const EM=["😂","🥹","😍","🔥","👏","🎉","✨","💯","😮","🤔","😭","🙏","💪","❤️","👀","🫶"];
+function say(b){const i=$("#ci"),f=$("#cf");if(!i||!f)return toast("配信画面で使えます");const prev=i.value;i.value=b;
+  if(f.requestSubmit)f.requestSubmit();else f.dispatchEvent(new Event("submit",{cancelable:true}));i.value=prev}
+function qp(){
+  if(!$("#ci"))return toast("配信画面で使えます");
+  const list=LS("xqp",QP0);
+  modal("😀 定型文・絵文字",`<div class="mu" style="font-size:12px">タップですぐ送信</div><div class="zch">${list.map((t,i)=>`<button type="button" class="btn" data-q="${i}">${esc(t)}</button>`).join("")}</div><hr>
+  <div class="mu" style="font-size:12px">絵文字（入力欄に追加）</div><div class="zch">${EM.map(e=>`<button type="button" class="btn" data-e="${e}">${e}</button>`).join("")}</div><hr>
+  <details><summary>✏ 定型文を編集（1行に1つ）</summary><textarea id="zqe" rows="6" style="width:100%;margin-top:6px;background:var(--p2);border:1px solid var(--ln);border-radius:6px;padding:8px;color:inherit">${esc(list.join("\n"))}</textarea><div class="row"><button type="button" class="btn pri" id="zqs">保存</button><button type="button" class="btn" id="zqr">初期化</button></div></details>`,el=>{
+    el.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{say(list[+b.dataset.q]);closeModal()});
+    el.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const i=$("#ci");if(i&&i.value.length<198)i.value+=b.dataset.e});
+    el.querySelector("#zqs").onclick=()=>{const a=el.querySelector("#zqe").value.split("\n").map(x=>x.trim().slice(0,200)).filter(Boolean).slice(0,20);LW("xqp",a.length?a:QP0);qp()};
+    el.querySelector("#zqr").onclick=()=>{LW("xqp",QP0);qp()}})}
+
+/* ---------- 共有リンク ---------- */
+async function share(){
+  if(!cur)return;const u=location.origin+location.pathname+"#s="+cur.id;
+  try{if(navigator.share){await navigator.share({title:"Cratch Live",text:cur.title,url:u});return}}catch(e){if(e&&e.name==="AbortError")return}
+  try{await navigator.clipboard.writeText(u);toast("配信リンクをコピーしました")}catch(e){prompt("このリンクをコピーしてください",u)}}
+
+/* ---------- ミュート・シアター・ヘルプ ---------- */
+function applyMute(){
+  document.querySelectorAll("#audios audio").forEach(a=>{a.muted=muted});
+  document.querySelectorAll("#stage video").forEach(v=>{if(muted){if(!v.muted){v.dataset.xm=1;v.muted=true}}else if(v.dataset.xm){delete v.dataset.xm;v.muted=false}});
+  const b=$("#zm");if(b)b.textContent=muted?"🔇 ミュート中":"🔊 音あり"}
+function toggleMute(){muted=!muted;applyMute();toast(muted?"全体ミュート ON":"全体ミュート OFF",1500)}
+function theater(){document.body.classList.toggle("xth");toast(document.body.classList.contains("xth")?"シアターモード（Tで戻る）":"通常表示に戻しました",1800)}
+function help(){modal("⌨ ショートカット",`<table><tr><td><b>F</b></td><td>全画面</td></tr><tr><td><b>C</b></td><td>コメント入力へ</td></tr><tr><td><b>L</b></td><td>❤️ ハート</td></tr><tr><td><b>1〜5</b></td><td>スタンプ</td></tr><tr><td><b>S</b></td><td>スクショ</td></tr><tr><td><b>P</b></td><td>ミニ画面</td></tr><tr><td><b>K</b></td><td>コメント表示切替</td></tr><tr><td><b>A</b></td><td>全体ミュート</td></tr><tr><td><b>T</b></td><td>シアターモード</td></tr><tr><td><b>G</b></td><td>コメントログ</td></tr><tr><td><b>M</b></td><td>マイク（配信者／音声参加中の人）</td></tr><tr><td><b>?</b></td><td>この一覧</td></tr><tr><td><b>Esc</b></td><td>閉じる</td></tr></table><p class="mu" style="font-size:12px">入力欄の中では動きません。設定からオフにできます。</p>`)}
+
+addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&mod){closeModal();return}
+  if(!C.keys||!cur||mod||e.ctrlKey||e.metaKey||e.altKey)return;
+  const t=e.target;if(t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable))return;
+  const k=e.key,go=f=>{e.preventDefault();f()};
+  switch(k.toLowerCase()){
+    case"f":go(()=>$("#fs")?.click());break;
+    case"m":if(isHost||room?.localParticipant?.isMicrophoneEnabled)go(()=>$("#tm")?.click());break;
+    case"c":go(()=>$("#ci")?.focus());break;
+    case"s":go(()=>$("#sh")?.click());break;
+    case"k":go(()=>$("#tk")?.click());break;
+    case"l":go(()=>$("#lk")?.click());break;
+    case"p":go(()=>$("#pp")?.click());break;
+    case"t":go(theater);break;
+    case"a":go(toggleMute);break;
+    case"g":go(logModal);break;
+    case"?":go(help);break;
+    default:if(/^[1-5]$/.test(k)){const b=document.querySelectorAll("#stp .sb")[+k-1];if(b)go(()=>b.click())}
+  }});
+
+/* ---------- カウントダウンタイマー ---------- */
+function renderTimer(){
+  const pl=$("#player");let el=$("#ztm");const t=isHost?X.tm:xt.tm;
+  if(!pl||!cur||!t){el?.remove();return}
+  const r=t.e-Date.now();
+  if(!el){el=document.createElement("div");el.id="ztm";pl.append(el)}
+  if(r>0){const s=Math.ceil(r/1000);el.textContent="⏳ "+(t.l?t.l+" ":"")+(s>=3600?(s/3600|0)+":":"")+pad(s/60%60|0)+":"+pad(s%60)}
+  else{el.textContent="⏰ "+(t.l||"タイマー")+" 終了！";
+    if(fired!==t.e){fired=t.e;beep(988,.3);navigator.vibrate?.(200)}
+    if(r<-10000){if(isHost){X.tm=null;sendStby()}else xt.tm=null;el.remove()}}
+}
+const _ax2=applyX;applyX=function(x){_ax2(x);if(!x)return;
+  xt.tm=(x.tm&&typeof x.tm.e==="number")?{e:x.tm.e,l:String(x.tm.l||"").slice(0,30)}:null;
+  if(x.tt&&cur&&x.tt!==cur.title){cur.title=String(x.tt).slice(0,100);const h=document.querySelector(".info h2");if(h)h.textContent=cur.title;title()}
+  renderTimer()};
+
+/* ---------- 配信者ツール ---------- */
+function hostHtml(){return `<div class="box" id="zhost" style="margin-top:10px"><h3 style="margin:0 0 8px">🧰 配信者の便利ツール</h3>
+<details><summary>⏱ カウントダウンタイマー（視聴者にも表示）</summary><div class="row" style="margin-top:6px"><input id="ztmin" type="number" min="1" max="180" value="5" style="width:80px"><span>分</span><input id="ztlb" maxlength="30" placeholder="ラベル（例: 休憩）" style="flex:1"></div><div class="row"><button type="button" class="btn pri" id="ztgo">開始</button><button type="button" class="btn" id="ztst">停止</button></div></details>
+<details><summary>✏ 配信タイトルを変更（視聴者にも反映）</summary><div class="row" style="margin-top:6px"><input id="zttl" maxlength="100" style="flex:1"><button type="button" class="btn pri" id="zttg">変更</button></div></details></div>`}
+function hostBind(){
+  const ti=$("#zttl");if(ti)ti.value=cur.title;
+  $("#ztgo").onclick=()=>{const m=Math.max(1,Math.min(180,+$("#ztmin").value||0));X.tm={e:Date.now()+m*60000,l:$("#ztlb").value.trim().slice(0,30)};sendStby();renderTimer();toast("タイマーを開始しました（"+m+"分）")};
+  $("#ztst").onclick=()=>{X.tm=null;sendStby();renderTimer()};
+  $("#zttg").onclick=async()=>{const v=$("#zttl").value.trim().slice(0,100);if(!v)return;
+    const {error}=await sb.from("streams").update({title:v}).eq("id",cur.id);if(error)return toast("変更できません: "+error.message);
+    cur.title=v;X.tt=v;const h=document.querySelector(".info h2");if(h)h.textContent=v;title();sendStby();toast("タイトルを変更しました")};
+}
+const _hp2=hostPanel;hostPanel=function(){return _hp2()+hostHtml()};
+const _bh5=bindHost;bindHost=function(){_bh5();hostBind()};
+
+/* ---------- コメント処理（ログ・呼びかけ・速度・読み上げ） ---------- */
+function onComment(c){
+  const b=String(c.body||"");
+  if(!(c.id&&xlog.some(l=>l.id===c.id))){xlog.push({id:c.id,t:Date.parse(c.created_at)||Date.now(),u:c.user_id,b});if(xlog.length>2000)xlog.shift()}
+  const mine=c.user_id===me?.id,hit=!mine&&C.ment&&me&&b.includes("@"+me.username);
+  const el=$("#flow")?.lastElementChild;
+  if(el&&el.classList.contains("fl")&&!el.dataset.z&&el.textContent===b){el.dataset.z=1;const d=parseFloat(el.style.animationDuration)||8;el.style.animationDuration=(d/C.sp)+"s";if(hit){el.style.color="#ffd54a";el.style.fontWeight="900"}}
+  if(!mine&&document.hidden){unread++;title()}
+  if(hit){toast("🔔 "+name(c.user_id)+"さんから呼びかけ: "+b.slice(0,30));beep(1100,.18);navigator.vibrate?.([80,40,80])}
+  if(!mine)speak(b);
+}
+const _fc2=flowC;flowC=function(c){_fc2(c);try{onComment(c)}catch(e){console.warn(e)}};
+const _sc=startComments;startComments=async function(){const r=await _sc.apply(this,arguments);
+  if(!xlog.length)chatLog.forEach(c=>{if(c.id)xlog.push({id:c.id,t:Date.parse(c.created_at)||Date.now(),u:c.user_id,b:String(c.body)})});return r};
+const _t3=toast;toast=function(t,ms){_t3(t,ms);if(/配信を開始|コラボを希望/.test(String(t)))beep(880,.15)};
+
+/* ---------- 配信画面の初期化 ---------- */
+function init(){
+  const pl=$("#player");if(!pl||!cur)return;
+  const info=document.querySelector(".info"),st=info?.querySelector(":scope > .mu");
+  if(info&&!$("#ztb")){
+    const tb=document.createElement("div");tb.id="ztb";tb.className="ztb";
+    tb.innerHTML=[["zl","💬 ログ"],["zv","👥 視聴者"],["zp","😀 定型文"],["zs","🔗 共有"],["zm","🔊 音あり"],["zt","🎭 シアター"],["zh","⌨ 操作"]].map(([i,l])=>`<button type="button" class="btn" id="${i}">${l}</button>`).join("");
+    (st||info.querySelector("h2")).after(tb);
+    $("#zl").onclick=logModal;$("#zv").onclick=viewers;$("#zp").onclick=qp;$("#zs").onclick=share;$("#zm").onclick=toggleMute;$("#zt").onclick=theater;$("#zh").onclick=help;
+  }
+  if(st&&!$("#zq"))st.insertAdjacentHTML("beforeend",' ・ <span id="zq">⚪ 計測中</span>');
+  const lk=$("#lk");if(lk&&!$("#zcq")){const b=document.createElement("button");b.type="button";b.className="btn";b.id="zcq";b.textContent="😀";b.setAttribute("aria-label","定型文");b.onclick=qp;lk.before(b)}
+  let tp=null;
+  pl.addEventListener("pointerup",e=>{
+    if(!C.dbl)return;
+    if(e.target.closest("button,input,select,textarea,form,a,.xp,#fxpan,#vpan,#mdp,#gate,#hb,#zmod"))return;
+    const n=Date.now();
+    if(tp&&n-tp.t<320&&Math.hypot(e.clientX-tp.x,e.clientY-tp.y)<50){tp=null;$("#lk")?.click();return}
+    tp={t:n,x:e.clientX,y:e.clientY}});
+  const mo=new MutationObserver(()=>{if(muted)applyMute()});
+  const au=$("#audios"),sg=$("#stage");if(au)mo.observe(au,{childList:true});if(sg)mo.observe(sg,{childList:true});
+  wake();title();
+}
+const _os=openStream;openStream=async function(){const r=await _os.apply(this,arguments);try{init()}catch(e){console.warn(e)}return r};
+
+/* ---------- 退出時の後始末・配信まとめ・履歴 ---------- */
+function cleanup(){xlog=[];xt.tm=null;muted=false;remMark=null;sq=0;fired=0;wakeOff();window.speechSynthesis?.cancel();document.body.classList.remove("xth");unread=0;closeModal()}
+const _lv4=leave;leave=async function(){
+  let sum=null;
+  if(cur&&isHost&&cur.started_at){const d=Math.floor((Date.now()-new Date(cur.started_at))/1000);
+    if(d>10){sum={t:cur.title,s:cur.started_at,d,p:pk,c:cnt.cm,l:lkShown};const h=LS("xhist",[]);h.unshift(sum);LW("xhist",h.slice(0,30))}}
+  cleanup();
+  const r=await _lv4.apply(this,arguments);
+  if(sum)toast("📊 配信おつかれさま！ "+dur(sum.d)+" ／ 最大視聴者 "+sum.p+" ／ コメント "+sum.c+" ／ ❤ "+sum.l,9000);
+  return r};
+
+/* ---------- ホーム画面（検索・お気に入り・共有リンク・履歴） ---------- */
+function renderList(){
+  const el=$("#list");if(!el)return;
+  const a=streams.filter(s=>!q||(String(s.title)+" "+name(s.host_id)).toLowerCase().includes(q)).sort((p,r)=>(fav.has(r.host_id)?1:0)-(fav.has(p.host_id)?1:0));
+  el.innerHTML=a.length?a.map(s=>`<div class="card" data-id="${s.id}"><div class="thumb"><span class="live">LIVE</span>${s.has_password?"🔒 ":""}${ico(icon(s.host_id))}<button type="button" class="zstar" data-h="${esc(s.host_id)}" aria-label="お気に入り">${fav.has(s.host_id)?"★":"☆"}</button></div><h3>${esc(s.title)}</h3><div class="mu">${fav.has(s.host_id)?"⭐ ":""}${esc(name(s.host_id))}${s.started_at?" ・ "+dur((Date.now()-new Date(s.started_at))/1000)+"経過":""}</div></div>`).join(""):`<p class="mu">${streams.length?"一致する配信がありません":"いま配信中の人はいません。"}</p>`;
+  el.querySelectorAll(".card").forEach(c=>c.onclick=()=>openStream(c.dataset.id));
+  el.querySelectorAll(".zstar").forEach(b=>b.onclick=e=>{e.stopPropagation();const h=b.dataset.h;fav.has(h)?fav.delete(h):fav.add(h);LW("xfav",[...fav]);renderList()});
+}
+loadStreams=async function(){const el=$("#list");if(!el)return;
+  const {data}=await sb.from("streams").select("*").eq("status","live").order("started_at",{ascending:false});
+  streams=data||[];renderList()};
+const _vh=viewHome;viewHome=async function(){
+  await _vh.apply(this,arguments);
+  if(deep){const id=deep;deep=null;try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}return openStream(id)}
+  const w=document.querySelector(".wrap");if(!w||!$("#list"))return;
+  const h=[...w.querySelectorAll("h2")].find(x=>x.textContent==="配信中");
+  if(h&&!$("#zsq")){const i=document.createElement("input");i.id="zsq";i.placeholder="🔍 配信を検索（タイトル・配信者）";i.style.margin="0 0 10px";i.value=q;i.oninput=()=>{q=i.value.trim().toLowerCase();renderList()};h.after(i)}
+  const t=$("#ttl");if(t){if(!t.value)t.value=LS("xlt","");t.oninput=()=>LW("xlt",t.value)}
+  const H=LS("xhist",[]);
+  if(H.length){const d=document.createElement("details");d.className="box";
+    d.innerHTML=`<summary>📜 配信履歴（${H.length}件）</summary><table class="zhist">${H.slice(0,10).map(r=>`<tr><td>${esc(new Date(r.s).toLocaleDateString())}</td><td>${esc(r.t)}</td><td>${dur(r.d)}</td><td>👁${r.p} 💬${r.c} ❤${r.l}</td></tr>`).join("")}</table><button type="button" class="btn" id="zhc" style="margin-top:6px">履歴を消去</button>`;
+    w.append(d);d.querySelector("#zhc").onclick=()=>{LW("xhist",[]);d.remove()}}
+};
+
+/* ---------- 上部バーに⚙設定、管理画面に絞り込み、オフライン表示 ---------- */
+const _tb=topbar;topbar=function(){return _tb().replace('<div class="sp"></div>','<div class="sp"></div><button type="button" class="btn" id="zset" aria-label="設定" style="padding:4px 10px">⚙</button>')};
+const _bt=bindTop;bindTop=function(){_bt();const b=$("#zset");if(b)b.onclick=settings};
+const _va=viewAdmin;viewAdmin=async function(){await _va.apply(this,arguments);
+  const t=$("#users");if(!t||$("#zus"))return;const i=document.createElement("input");i.id="zus";i.placeholder="🔍 名前で絞り込み";i.style.marginBottom="8px";t.before(i);
+  i.oninput=()=>{const s=i.value.trim().toLowerCase();t.querySelectorAll("tr").forEach(tr=>{tr.style.display=(tr.firstElementChild?.textContent||"").toLowerCase().includes(s)?"":"none"})}};
+addEventListener("offline",()=>{if($(".zoff"))return;const d=document.createElement("div");d.className="zoff";d.textContent="📡 オフラインです。つながると自動で復帰します";document.body.append(d)});
+addEventListener("online",()=>document.querySelector(".zoff")?.remove());
+if(!navigator.onLine)dispatchEvent(new Event("offline"));
+
+/* ---------- 1秒ごとの定期処理 ---------- */
+let tk=0;
+setInterval(()=>{try{
+  tk++;renderTimer();title();
+  if(!cur){if(tk%30===0&&$("#list"))loadStreams();return}
+  if(muted)applyMute();
+  const z=$("#zq");if(z){const qq=room?.localParticipant?.connectionQuality;z.textContent=({excellent:"🟢 通信良好",good:"🟢 通信良好",poor:"🟠 通信不安定",lost:"🔴 切断"})[qq]||"⚪ 計測中"}
+  if(isHost&&C.rem&&cur.started_at){const m=Math.floor((Date.now()-new Date(cur.started_at))/60000/C.rem);
+    if(remMark===null)remMark=m;else if(m>remMark){remMark=m;toast("⏱ 配信開始から"+dur(m*C.rem*60)+"が経ちました");beep(660,.25)}}
+}catch(e){console.warn(e)}},1000);
+})();
 </script><script>
 if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
 (function(){var ev;
