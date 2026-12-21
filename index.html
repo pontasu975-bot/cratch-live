@@ -352,7 +352,13 @@ async function connect(mode,password){
    .on(RoomEvent.ActiveSpeakersChanged,updSpeaking)
    .on(RoomEvent.Disconnected,()=>{if(room===r&&cur)toast("接続が切れました")});
   try{await r.connect(LIVEKIT_URL,data.token);await r.startAudio()}catch(e){toast("接続に失敗しました");return viewHome()}
-  if(isHost){try{await r.localParticipant.setMicrophoneEnabled(true);await r.localParticipant.setCameraEnabled(true)}catch(e){toast("カメラ/マイクの許可が必要です")}}
+  if(isHost){const lp0=r.localParticipant,why=(e,w)=>{const n=e?.name||"",m=String(e?.message||e||"");   /* 許可以外の失敗も「許可が必要」と出さず、本当の原因を出す */
+      if(n==="NotAllowedError"||/permission|denied/i.test(m))return w+"が許可されていません。Chromeのサイト設定とアプリの権限を確認してください";
+      if(n==="NotReadableError"||n==="AbortError")return w+"を使えません。他のアプリが使用中か、アプリを一度強制終了して開き直してください";
+      if(n==="NotFoundError"||n==="OverconstrainedError")return w+"が見つかりません";
+      return w+"を開始できません: "+(n?n+" ":"")+m.slice(0,80)};
+    try{await lp0.setMicrophoneEnabled(true)}catch(e){toast(why(e,"マイク"),7000)}
+    try{await lp0.setCameraEnabled(true)}catch(e){toast(why(e,"カメラ"),7000)}}
   refresh();
   clearInterval(stbyTimer);if(isHost)stbyTimer=setInterval(sendStby,4000);
 }
