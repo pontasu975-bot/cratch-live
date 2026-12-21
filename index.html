@@ -1830,7 +1830,7 @@ setInterval(()=>{
 /* ===== 🚗 スピードメーター（配信者がオン/オフ。視聴者へは速度と町名・丁目まで。地図オン時のみ約100mに丸めた座標を送る）===== */
 (()=>{
 const st=document.createElement("style");
-st.textContent="#spdm{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:6;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:4px;width:max-content;max-width:92%}#spdm span+span{font-size:13px;white-space:normal;text-align:center}#spdbar{position:absolute;left:8px;top:42%;z-index:8;display:flex;flex-direction:column;align-items:flex-start;gap:6px}#spdbar button{font-size:12px;padding:6px 10px;opacity:.85}#spdm span:empty{display:none}#spdmap{position:absolute;top:104px;right:8px;width:min(34%,150px);z-index:6;pointer-events:none}#spdmap canvas{display:block;width:100%;aspect-ratio:1;border-radius:10px}#spdm span{display:block;background:rgba(0,0,0,.6);color:#fff;border-radius:999px;padding:4px 14px;font-weight:700;font-size:20px;white-space:nowrap;font-variant-numeric:tabular-nums}";
+st.textContent="#spdcol{position:absolute;left:8px;top:calc(env(safe-area-inset-top,0px) + 96px);z-index:6;display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:min(55%,200px);pointer-events:none}#spdm{order:1;display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:100%}#spdm span{display:block;background:rgba(0,0,0,.6);color:#fff;border-radius:10px;padding:3px 10px;font-weight:700;font-size:18px;line-height:1.35;font-variant-numeric:tabular-nums}#spdm span+span{font-size:12px}#spdm span:empty{display:none}#spdmap{order:2;width:120px}#spdmap canvas{display:block;width:100%;aspect-ratio:1;border-radius:10px}#spdbar{order:3;display:flex;flex-wrap:wrap;gap:6px;pointer-events:auto}#spdbar button{font-size:11px;padding:5px 8px;opacity:.85}@media(orientation:landscape){#spdcol{top:64px}#spdmap{width:90px}}";
 document.head.append(st);
 let watch=null,kmh=null,at=0,prev=null,iv=0,sid=null,hook=null,seen=0;
 let addr="",addrPos=null,askPos=null,askAt=0,pos=null,posAt=0,gen=0,muni=null,mapOn=false,mapKey="";
@@ -1838,7 +1838,7 @@ let addr="",addrPos=null,askPos=null,askAt=0,pos=null,posAt=0,gen=0,muni=null,ma
 function showMap(m){
   const pl=$("#player");let box=$("#spdmap");
   if(!m||!pl){box?.remove();mapKey="";return}
-  if(!box){box=document.createElement("div");box.id="spdmap";const c=document.createElement("canvas");c.width=c.height=240;box.append(c);pl.append(box);mapKey=""}
+  if(!box){box=document.createElement("div");box.id="spdmap";const c=document.createElement("canvas");c.width=c.height=240;box.append(c);col(pl).append(box);mapKey=""}
   const key=m.join(",");if(key===mapKey)return;mapKey=key;
   const g=box.firstChild.getContext("2d"),z=15,n=256*2**z,r=m[0]*Math.PI/180;
   const x=(m[1]+180)/360*n,y=(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n;
@@ -1852,10 +1852,12 @@ function showMap(m){
       const img=new Image();img.crossOrigin="anonymous";tiles.push({img,dx:Math.round(tx*256-x+120),dy:Math.round(ty*256-y+120)});
       img.onload=paint;img.src="https://cyberjapandata.gsi.go.jp/xyz/pale/"+z+"/"+tx+"/"+ty+".png"}
   paint()}
+/* 速度・住所・地図・ボタンは左の1列に並べる（重ならない） */
+function col(pl){let c=$("#spdcol");if(!c){c=document.createElement("div");c.id="spdcol";pl.append(c)}return c}
 function show(on,v,a){
   const pl=$("#player");let el=$("#spdm");
   if(!on||!pl){el?.remove();return}
-  if(!el){el=document.createElement("div");el.id="spdm";el.append(document.createElement("span"),document.createElement("span"));pl.append(el)}
+  if(!el){el=document.createElement("div");el.id="spdm";el.append(document.createElement("span"),document.createElement("span"));col(pl).append(el)}
   const t=(v===null?"--":v)+" km/h";if(el.firstChild.textContent!==t)el.firstChild.textContent=t;
   const u=a?"📍 "+a:"";if(el.lastChild.textContent!==u)el.lastChild.textContent=u}
 /* 住所：国土地理院の逆ジオコーダ（町名・丁目まで。番地は出ない） */
@@ -1922,7 +1924,7 @@ setInterval(()=>{
   if(isHost&&pl&&!$("#spdbar")){
     const bar=document.createElement("div");bar.id="spdbar";
     [["spdb",()=>watch===null?start():stop()],["spdmb",toggleMap]].forEach(([id,fn])=>{const x=document.createElement("button");x.type="button";x.id=id;x.className="btn";x.onclick=fn;bar.append(x)});
-    pl.append(bar);label()}
+    col(pl).append(bar);label()}
 },1000);
 })();
 
