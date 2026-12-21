@@ -1830,7 +1830,7 @@ setInterval(()=>{
 /* ===== 🚗 スピードメーター（配信者がオン/オフ。視聴者へは速度と町名・丁目まで。地図オン時のみ約100mに丸めた座標を送る）===== */
 (()=>{
 const st=document.createElement("style");
-st.textContent="#spdm{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:6;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:4px;width:max-content;max-width:92%}#spdm span+span{font-size:13px;white-space:normal;text-align:center}#spdm span:empty{display:none}#spdmap{position:absolute;top:56px;right:8px;width:min(34%,150px);z-index:6;pointer-events:none}#spdmap canvas{display:block;width:100%;aspect-ratio:1;border-radius:10px}#spdm span{display:block;background:rgba(0,0,0,.6);color:#fff;border-radius:999px;padding:4px 14px;font-weight:700;font-size:20px;white-space:nowrap;font-variant-numeric:tabular-nums}";
+st.textContent="#spdm{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:6;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:4px;width:max-content;max-width:92%}#spdm span+span{font-size:13px;white-space:normal;text-align:center}#spdbar{position:absolute;left:8px;top:42%;z-index:8;display:flex;flex-direction:column;align-items:flex-start;gap:6px}#spdbar button{font-size:12px;padding:6px 10px;opacity:.85}#spdm span:empty{display:none}#spdmap{position:absolute;top:104px;right:8px;width:min(34%,150px);z-index:6;pointer-events:none}#spdmap canvas{display:block;width:100%;aspect-ratio:1;border-radius:10px}#spdm span{display:block;background:rgba(0,0,0,.6);color:#fff;border-radius:999px;padding:4px 14px;font-weight:700;font-size:20px;white-space:nowrap;font-variant-numeric:tabular-nums}";
 document.head.append(st);
 let watch=null,kmh=null,at=0,prev=null,iv=0,sid=null,hook=null,seen=0;
 let addr="",addrPos=null,askPos=null,askAt=0,pos=null,posAt=0,gen=0,muni=null,mapOn=false,mapKey="";
@@ -1876,7 +1876,7 @@ async function lookup(){
     addr=(f[1]+" "+f[3].replace(/\s+/g,"")+" "+town).trim();addrPos=c
   }catch(e){console.warn(e)}}
 function send(o){if(room&&isHost&&room.state==="connected")room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(o)),{reliable:true,topic:"spd"}).catch(()=>{})}
-function label(){const q=$("#spdmb");if(q)q.textContent=mapOn?"🗺 小窓マップを非表示":"🗺 小窓マップを表示";const b=$("#spdb");if(b)b.textContent=watch===null?"🚗📍 速度と現在地を表示":"🚗📍 速度と現在地を非表示"}
+function label(){const q=$("#spdmb");if(q)q.textContent=mapOn?"🗺 地図 ON":"🗺 地図 OFF";const b=$("#spdb");if(b)b.textContent=watch===null?"🚗 速度・現在地 OFF":"🚗 速度・現在地 ON"}
 function stop(){
   if(watch===null)return;
   navigator.geolocation.clearWatch(watch);watch=null;gen++;addr="";pos=null;clearInterval(iv);send({off:1});show(false);mapOn=false;showMap(null);label()}
@@ -1918,10 +1918,35 @@ function onData(pl,p,kind,topic){
 setInterval(()=>{
   if(room&&room!==hook){hook=room;room.on(RoomEvent.DataReceived,onData)}
   if(!isHost&&$("#spdm")&&Date.now()-seen>6000){show(false);showMap(null)}
-  const box=$("#zhost");
-  if(isHost&&box&&!$("#spdb")){const b=document.createElement("button");b.type="button";b.id="spdb";b.className="btn";b.style.marginTop="8px";b.onclick=()=>watch===null?start():stop();box.append(b);
-    const q=document.createElement("button");q.type="button";q.id="spdmb";q.className="btn";q.style.marginTop="8px";q.onclick=toggleMap;box.append(q);label()}
+  const pl=$("#player");
+  if(isHost&&pl&&!$("#spdbar")){
+    const bar=document.createElement("div");bar.id="spdbar";
+    [["spdb",()=>watch===null?start():stop()],["spdmb",toggleMap]].forEach(([id,fn])=>{const x=document.createElement("button");x.type="button";x.id=id;x.className="btn";x.onclick=fn;bar.append(x)});
+    pl.append(bar);label()}
 },1000);
+})();
+
+/* ===== 🚫 BANの反映：過去・流れるコメントも隠し、配信者の再読み込み後もBANを保つ ===== */
+(()=>{
+const banned=id=>X.bn.includes(id);
+const _rc=renderChat;renderChat=function(){
+  const all=chatLog;chatLog=all.filter(c=>!banned(c.user_id));   /* 表示だけ除外（解除すると戻る） */
+  try{_rc.apply(this,arguments)}finally{chatLog=all}};
+const _fb=flowC;flowC=function(c){
+  if(banned(c.user_id))return;
+  const before=$("#flow")?.lastElementChild;_fb.apply(this,arguments);
+  const el=$("#flow")?.lastElementChild;if(el&&el!==before)el.dataset.u=c.user_id};
+let sid=null,sig="";
+setInterval(()=>{
+  if(!cur){sid=null;sig="";return}
+  const key="bn_"+cur.id;
+  if(sid!==cur.id){
+    sid=cur.id;sig="";
+    if(isHost)try{const old=JSON.parse(localStorage.getItem(key))||[];if(old.length){X.bn=[...new Set([...old,...X.bn])].slice(-50);sendStby()}}catch(e){}}
+  const now=X.bn.join();if(now===sig)return;sig=now;
+  if(isHost)try{localStorage.setItem(key,JSON.stringify(X.bn))}catch(e){}
+  document.querySelectorAll("#flow [data-u]").forEach(el=>{if(banned(el.dataset.u))el.remove()});
+  renderChat()},500);
 })();
 
 /* ===== 🔍 Google検索（小窓）===== */
