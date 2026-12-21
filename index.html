@@ -1827,6 +1827,103 @@ setInterval(()=>{
   try{if(cur&&(X.imgs||[]).length){imgRender();reqMissing()}}catch(e){}},700);
 })();
 
+/* ===== 🚗 スピードメーター（配信者がオン/オフ。視聴者へは速度と町名・丁目まで。地図オン時のみ約100mに丸めた座標を送る）===== */
+(()=>{
+const st=document.createElement("style");
+st.textContent="#spdm{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:6;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:4px;width:max-content;max-width:92%}#spdm span+span{font-size:13px;white-space:normal;text-align:center}#spdm span:empty{display:none}#spdmap{position:absolute;top:56px;right:8px;width:min(34%,150px);z-index:6;pointer-events:none}#spdmap canvas{display:block;width:100%;aspect-ratio:1;border-radius:10px}#spdm span{display:block;background:rgba(0,0,0,.6);color:#fff;border-radius:999px;padding:4px 14px;font-weight:700;font-size:20px;white-space:nowrap;font-variant-numeric:tabular-nums}";
+document.head.append(st);
+let watch=null,kmh=null,at=0,prev=null,iv=0,sid=null,hook=null,seen=0;
+let addr="",addrPos=null,askPos=null,askAt=0,pos=null,posAt=0,gen=0,muni=null,mapOn=false,mapKey="";
+/* 小窓マップ：地理院タイル。中心は約100mに丸め、ピンではなく範囲の円で表示 */
+function showMap(m){
+  const pl=$("#player");let box=$("#spdmap");
+  if(!m||!pl){box?.remove();mapKey="";return}
+  if(!box){box=document.createElement("div");box.id="spdmap";const c=document.createElement("canvas");c.width=c.height=240;box.append(c);pl.append(box);mapKey=""}
+  const key=m.join(",");if(key===mapKey)return;mapKey=key;
+  const g=box.firstChild.getContext("2d"),z=15,n=256*2**z,r=m[0]*Math.PI/180;
+  const x=(m[1]+180)/360*n,y=(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n;
+  const tiles=[],mark=()=>{
+    g.beginPath();g.arc(120,120,28,0,7);g.fillStyle="rgba(30,110,255,.28)";g.fill();g.lineWidth=3;g.strokeStyle="#1e6eff";g.stroke();
+    g.fillStyle="rgba(255,255,255,.85)";g.fillRect(132,222,108,18);g.fillStyle="#000";g.font="13px sans-serif";g.textAlign="right";g.textBaseline="middle";g.fillText("地理院タイル",236,231)};
+  const paint=()=>{if(mapKey!==key)return;g.fillStyle="#ddd";g.fillRect(0,0,240,240);
+    tiles.forEach(t=>{if(t.img.complete&&t.img.naturalWidth)g.drawImage(t.img,t.dx,t.dy)});mark()};
+  for(let tx=Math.floor((x-120)/256);tx<=Math.floor((x+120)/256);tx++)
+    for(let ty=Math.floor((y-120)/256);ty<=Math.floor((y+120)/256);ty++){
+      const img=new Image();img.crossOrigin="anonymous";tiles.push({img,dx:Math.round(tx*256-x+120),dy:Math.round(ty*256-y+120)});
+      img.onload=paint;img.src="https://cyberjapandata.gsi.go.jp/xyz/pale/"+z+"/"+tx+"/"+ty+".png"}
+  paint()}
+function show(on,v,a){
+  const pl=$("#player");let el=$("#spdm");
+  if(!on||!pl){el?.remove();return}
+  if(!el){el=document.createElement("div");el.id="spdm";el.append(document.createElement("span"),document.createElement("span"));pl.append(el)}
+  const t=(v===null?"--":v)+" km/h";if(el.firstChild.textContent!==t)el.firstChild.textContent=t;
+  const u=a?"📍 "+a:"";if(el.lastChild.textContent!==u)el.lastChild.textContent=u}
+/* 住所：国土地理院の逆ジオコーダ（町名・丁目まで。番地は出ない） */
+function loadMuni(){
+  if(!muni)muni=new Promise((ok,ng)=>{window.GSI=window.GSI||{};const j=document.createElement("script");j.src="https://maps.gsi.go.jp/js/muni.js";j.onload=ok;j.onerror=()=>{j.remove();muni=null;ng()};document.head.append(j)});
+  return muni}
+async function lookup(){
+  if(!pos||Date.now()-askAt<10000||(addr&&askPos&&dist(askPos,pos)<30))return;
+  askAt=Date.now();const c=pos,g=gen;
+  try{
+    await loadMuni();
+    const r=await fetch("https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress?lat="+c.latitude+"&lon="+c.longitude);
+    const d=(await r.json()).results,m=d&&window.GSI.MUNI_ARRAY[String(Number(d.muniCd))];
+    if(g!==gen)return;
+    askPos=c;
+    if(!m){addr="";return}
+    const f=m.split(","),town=d.lv01Nm&&!/^[－-]$/.test(d.lv01Nm)?d.lv01Nm:"";
+    addr=(f[1]+" "+f[3].replace(/\s+/g,"")+" "+town).trim();addrPos=c
+  }catch(e){console.warn(e)}}
+function send(o){if(room&&isHost&&room.state==="connected")room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(o)),{reliable:true,topic:"spd"}).catch(()=>{})}
+function label(){const q=$("#spdmb");if(q)q.textContent=mapOn?"🗺 小窓マップを非表示":"🗺 小窓マップを表示";const b=$("#spdb");if(b)b.textContent=watch===null?"🚗📍 速度と現在地を表示":"🚗📍 速度と現在地を非表示"}
+function stop(){
+  if(watch===null)return;
+  navigator.geolocation.clearWatch(watch);watch=null;gen++;addr="";pos=null;clearInterval(iv);send({off:1});show(false);mapOn=false;showMap(null);label()}
+const dist=(a,b)=>{const r=Math.PI/180,x=(b.longitude-a.longitude)*r*Math.cos((a.latitude+b.latitude)*r/2),y=(b.latitude-a.latitude)*r;return Math.hypot(x,y)*6371000};
+function onPos(p){
+  const c=p.coords;let v=c.speed;
+  if(c.accuracy<=100){pos=c;posAt=Date.now()}
+  if(v===null||!(v>=0)){   /* 端末が速度を出さない場合は移動距離から計算 */
+    v=null;
+    if(c.accuracy<=50){
+      if(prev){const dt=(p.timestamp-prev.t)/1000;if(dt<1)return;const d=dist(prev.c,c);v=d<Math.min(c.accuracy,10)?0:d/dt}
+      prev={c,t:p.timestamp}}}
+  kmh=v===null?null:Math.round(v*3.6);at=Date.now()}
+function tick(){
+  if(!cur||cur.id!==sid||!isHost){stop();return}
+  const v=Date.now()-at<6000?kmh:null;
+  if(Date.now()-posAt<60000)lookup();
+  /* 古い住所は出さない（位置が取れない・300m以上離れた） */
+  const a=addr&&pos&&Date.now()-posAt<60000&&dist(addrPos,pos)<300?addr:"";
+  const m=mapOn&&a?[+pos.latitude.toFixed(3),+pos.longitude.toFixed(3)]:null;
+  show(true,v,a);showMap(m);send({v,a,m})}
+function toggleMap(){
+  if(!mapOn){
+    if(!confirm("おおよその現在地の地図を視聴者に公開します。住所の文字より場所が分かりやすくなります。表示しますか？"))return;
+    if(watch===null){start();if(watch===null)return}}
+  mapOn=!mapOn;tick();label()}
+function start(){
+  if(!navigator.geolocation)return toast("この端末は位置情報に未対応です");
+  if(!confirm("速度と現在地（町名・丁目まで）を視聴者に公開します。自宅や学校・職場の近くでは特定されるおそれがあります。表示しますか？"))return;
+  gen++;addr="";pos=null;askPos=null;askAt=0;posAt=0;
+  sid=cur.id;kmh=null;at=0;prev=null;
+  watch=navigator.geolocation.watchPosition(onPos,e=>{if(e.code===1){stop();toast("位置情報が許可されていません（端末の設定を確認してください）")}},{enableHighAccuracy:true,maximumAge:1000});
+  iv=setInterval(tick,1000);tick();label()}
+function onData(pl,p,kind,topic){
+  if(topic!=="spd"||!cur||isHost||p?.identity!==cur.host_id)return;
+  try{const d=JSON.parse(new TextDecoder().decode(pl));seen=Date.now();
+    show(!d.off,Number.isFinite(d.v)?Math.max(0,Math.min(1500,Math.round(d.v))):null,String(d.a||"").slice(0,60));
+    showMap(!d.off&&Array.isArray(d.m)&&d.m.length===2&&d.m.every(Number.isFinite)&&Math.abs(d.m[0])<85&&Math.abs(d.m[1])<=180?d.m:null)}catch(e){}}
+setInterval(()=>{
+  if(room&&room!==hook){hook=room;room.on(RoomEvent.DataReceived,onData)}
+  if(!isHost&&$("#spdm")&&Date.now()-seen>6000){show(false);showMap(null)}
+  const box=$("#zhost");
+  if(isHost&&box&&!$("#spdb")){const b=document.createElement("button");b.type="button";b.id="spdb";b.className="btn";b.style.marginTop="8px";b.onclick=()=>watch===null?start():stop();box.append(b);
+    const q=document.createElement("button");q.type="button";q.id="spdmb";q.className="btn";q.style.marginTop="8px";q.onclick=toggleMap;box.append(q);label()}
+},1000);
+})();
+
 /* ===== 🔍 Google検索（小窓）===== */
 (()=>{
 const st=document.createElement("style");
@@ -1890,7 +1987,8 @@ function drawDom(g,root,pr,sx,sy){
       if(bg&&bg!=="rgba(0, 0, 0, 0)"&&bg!=="transparent"){g.fillStyle=bg;rr(g,x,y,w,h,rad);g.fill()}
       const bw=(parseFloat(cs.borderTopWidth)||0)*k*sx;
       if(bw>0&&cs.borderTopStyle!=="none"&&cs.borderTopColor!=="rgba(0, 0, 0, 0)"){g.strokeStyle=cs.borderTopColor;g.lineWidth=bw;rr(g,x+bw/2,y+bw/2,w-bw,h-bw,rad);g.stroke()}}
-    if(el.tagName==="IMG"){if(el.complete&&el.naturalWidth)try{g.drawImage(el,x,y,w,h)}catch(e){}g.restore();return}
+    if(el.tagName==="CANVAS"){try{g.drawImage(el,x,y,w,h)}catch(e){}g.restore();return}
+     if(el.tagName==="IMG"){if(el.complete&&el.naturalWidth)try{g.drawImage(el,x,y,w,h)}catch(e){}g.restore();return}
     el.childNodes.forEach(n=>{
       if(n.nodeType===1){walk(n,o,false);return}
       if(n.nodeType!==3||!n.data.trim())return;
@@ -1915,7 +2013,7 @@ function drawDom(g,root,pr,sx,sy){
     g.restore()};
   walk(root,1,true)}
 function drawOverlays(g,p,pr,sx,sy){
-  ["#flow","#chatov","#spk","#stl","#pstrip","#xv"].forEach(q=>{const r=p.querySelector(q);if(r)try{drawDom(g,r,pr,sx,sy)}catch(e){}})}
+  ["#flow","#chatov","#spk","#stl","#pstrip","#xv","#spdm","#spdmap"].forEach(q=>{const r=p.querySelector(q);if(r)try{drawDom(g,r,pr,sx,sy)}catch(e){}})}
 
 /* --- 録画 --- */
 let rec=null;
