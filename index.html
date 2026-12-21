@@ -297,7 +297,7 @@ async function openStream(id){
   $("#lk").onclick=()=>{floatStamp("❤️");lkShown++;lkPend++;updLk();if(!lkT)lkT=setTimeout(()=>{lkT=0;const n=lkPend;lkPend=0;evSend({t:"lk",n},false);if(isHost){X.lk+=n;sendStby()}},700)};
   $("#sh").onclick=()=>{const v=[...document.querySelectorAll("#stage video")].filter(x=>x.videoWidth&&x.style.display!=="none").sort((a,b)=>b.videoWidth*b.videoHeight-a.videoWidth*a.videoHeight)[0];if(!v)return toast("映像がありません");const c=document.createElement("canvas");c.width=v.videoWidth;c.height=v.videoHeight;c.getContext("2d").drawImage(v,0,0);c.toBlob(b=>{const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="cratchlive-"+Date.now()+".png";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast("スクリーンショットを保存しました")})};
   $("#pp").onclick=async()=>{try{if(document.pictureInPictureElement)await document.exitPictureInPicture();else{const v=document.querySelector("#stage video");if(!v)return toast("映像がありません");await v.requestPictureInPicture()}}catch(e){toast("この端末はミニ画面に未対応です")}};
-  clearInterval(upT);upT=setInterval(()=>{const e=$("#up");if(!e||!cur?.started_at)return;const t=Math.max(0,Math.floor((Date.now()-new Date(cur.started_at))/1e3));e.textContent=[t/3600|0,t/60%60|0,t%60].map(n=>String(n).padStart(2,"0")).join(":")},1000);
+  clearInterval(upT);upT=setInterval(()=>{if(document.hidden)return;const e=$("#up");if(!e||!cur?.started_at)return;const t=Math.max(0,Math.floor((Date.now()-new Date(cur.started_at))/1e3));e.textContent=[t/3600|0,t/60%60|0,t%60].map(n=>String(n).padStart(2,"0")).join(":")},1000);
   renderXv();
   connect(isHost?"host":"both");
 }
@@ -833,7 +833,7 @@ function dashBind(){
   const m=$("#dmm");m.value=localStorage.getItem("memo:"+cur.id)||"";m.oninput=()=>localStorage.setItem("memo:"+cur.id,m.value);
   $("#pg").onclick=()=>{const q=$("#pq").value.trim(),o=["#po1","#po2","#po3"].map(s=>$(s).value.trim()).filter(Boolean);if(!q||o.length<2)return toast("質問と選択肢2つ以上が必要です");voters=new Map();myVote=null;X.poll={id:Date.now(),q:q.slice(0,60),o:o.map(x=>x.slice(0,30)),c:o.map(()=>0)};sendStby();renderXv();pSig=""};
   $("#pe").onclick=()=>{X.poll=null;myVote=null;sendStby();renderXv();pSig=""};
-  clearInterval(dT);dT=setInterval(dTick,1000);dTick();
+  clearInterval(dT);dT=setInterval(()=>{if(!document.hidden)dTick()},1000);dTick();
 }
 function dNtf(){const e=$("#dnt");if(e)e.innerHTML=ntf.length?ntf.map(esc).join("<br>"):"まだ通知はありません"}
 function dSc(){const e=$("#dsc");if(!e)return;const a=stby.on?scene:"normal";
@@ -1922,9 +1922,13 @@ async function recStart(){
   const r=pl.getBoundingClientRect(),port=r.height>r.width;   /* 画面の向きに合わせて 16:9（横）/ 9:16（縦）に固定 */
   const W=port?720:1280,H=port?1280:720;
   const cv=document.createElement("canvas");cv.width=W;cv.height=H;const g=cv.getContext("2d");
-  const ac=new(window.AudioContext||window.webkitAudioContext)();try{await ac.resume()}catch(e){}
-  const dest=ac.createMediaStreamDestination(),srcs=new Map();
-  const sync=()=>audioTracks().forEach(t=>{if(srcs.has(t.id))return;try{const s=ac.createMediaStreamSource(new MediaStream([t]));s.connect(dest);srcs.set(t.id,s)}catch(e){}});
+  /* 音質：WebRTC/Opusと同じ48kHz・再生優先（バッファに余裕）で録る。非対応端末は従来どおり */
+  const AC=window.AudioContext||window.webkitAudioContext;let ac;try{ac=new AC({sampleRate:48000,latencyHint:"playback"})}catch(e){ac=new AC()}
+  try{await ac.resume()}catch(e){}
+  const dest=ac.createMediaStreamDestination(),srcs=new Map(),mix=ac.createGain(),lim=ac.createDynamicsCompressor();
+  /* 声・BGM・参加者の音を足したときの音割れ防止（普通の音量には効かない軽いリミッター） */
+  lim.threshold.value=-3;lim.knee.value=2;lim.ratio.value=12;lim.attack.value=.003;lim.release.value=.2;mix.connect(lim);lim.connect(dest);
+  const sync=()=>audioTracks().forEach(t=>{if(srcs.has(t.id))return;try{const s=ac.createMediaStreamSource(new MediaStream([t]));s.connect(mix);srcs.set(t.id,s)}catch(e){}});
   sync();
   const draw=()=>{
     const p=$("#player");if(!p)return;
@@ -1952,7 +1956,7 @@ async function recStart(){
   draw();
   const mime=pickMime(),vs=cv.captureStream(30);
   const ms=new MediaStream([...vs.getVideoTracks(),...dest.stream.getAudioTracks()]);
-  let mr;try{mr=new MediaRecorder(ms,mime?{mimeType:mime,videoBitsPerSecond:4e6,audioBitsPerSecond:128e3}:undefined)}catch(e){try{mr=new MediaRecorder(ms)}catch(e2){ac.close();return toast("録画を開始できません")}}
+  let mr;try{mr=new MediaRecorder(ms,mime?{mimeType:mime,videoBitsPerSecond:4e6,audioBitsPerSecond:192e3}:undefined)}catch(e){try{mr=new MediaRecorder(ms)}catch(e2){ac.close();return toast("録画を開始できません")}}
   const chunks=[];mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
   const t0=Date.now();let paused=false,ps=0,acc=0;
   const iv=setInterval(draw,33),sv=setInterval(sync,1500),
