@@ -1876,6 +1876,7 @@ setInterval(()=>{try{if(cur&&room)renderStrip()}catch(e){}},2500);
 
 /* --- 録画：画面に載るコメント等を録画用の絵に写す --- */
 function rr(g,x,y,w,h,r){r=Math.max(0,Math.min(r,w/2,h/2));g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+const lineCache=new WeakMap();   /* 折り返し位置の記憶（毎コマ1文字ずつ測らない） */
 function drawDom(g,root,pr,sx,sy){
   const walk=(el,op,top)=>{
     const cs=getComputedStyle(el);if(cs.display==="none"||cs.visibility==="hidden")return;
@@ -1899,14 +1900,18 @@ function drawDom(g,root,pr,sx,sy){
       const sh=cs.textShadow&&cs.textShadow!=="none";
       const put=(t,l,tp,hh)=>{const px=(l-pr.left)*sx,py=(tp-pr.top+hh/2)*sy;if(sh){g.lineWidth=Math.max(2,fpx/8);g.strokeStyle="#000";g.lineJoin="round";g.strokeText(t,px,py)}g.fillStyle=cs.color;g.fillText(t,px,py)};
       if(rs.length===1){put(n.data.replace(/\s+/g," "),rs[0].left,rs[0].top,rs[0].height);return}
-      const lines=[];
-      for(let i=0;i<n.data.length;i++){
-        const c=n.data[i];rg.setStart(n,i);rg.setEnd(n,i+1);const r=rg.getBoundingClientRect();
-        if(!r.width&&/\s/.test(c))continue;
-        let L=lines[lines.length-1];
-        if(!L||Math.abs(r.top-L.top)>r.height*.5){L={left:r.left,top:r.top,h:r.height,t:""};lines.push(L)}
-        L.t+=c}
-      lines.forEach(L=>put(L.t,L.left,L.top,L.h))});
+      const key=[n.data,rs.length,Math.round(rs[0].width),Math.round(rs[rs.length-1].width),cs.font].join("|");
+      let hit=lineCache.get(n);
+      if(!hit||hit.key!==key){
+        const lines=[];
+        for(let i=0;i<n.data.length;i++){
+          const c=n.data[i];rg.setStart(n,i);rg.setEnd(n,i+1);const r=rg.getBoundingClientRect();
+          if(!r.width&&/\s/.test(c))continue;
+          let L=lines[lines.length-1];
+          if(!L||Math.abs(r.top-rs[0].top-L.dy)>r.height*.5){L={dx:r.left-rs[0].left,dy:r.top-rs[0].top,h:r.height,t:""};lines.push(L)}
+          L.t+=c}
+        hit={key,lines};lineCache.set(n,hit)}
+      hit.lines.forEach(L=>put(L.t,rs[0].left+L.dx,rs[0].top+L.dy,L.h))});
     g.restore()};
   walk(root,1,true)}
 function drawOverlays(g,p,pr,sx,sy){
@@ -1926,8 +1931,8 @@ async function recStart(){
   if(!pl||!room)return;
   if(!window.MediaRecorder)return toast("この端末のブラウザは録画に未対応です");
   const r=pl.getBoundingClientRect(),port=r.height>r.width;   /* 画面の向きに合わせて 16:9（横）/ 9:16（縦）に固定 */
-  const W=port?720:1280,H=port?1280:720;
-  const cv=document.createElement("canvas");cv.width=W;cv.height=H;const g=cv.getContext("2d");
+  const W=port?720:1280,H=port?1280:720,FPS=24;   /* 省エネ：滑らかさを保てる24コマ */
+  const cv=document.createElement("canvas");cv.width=W;cv.height=H;const g=cv.getContext("2d",{alpha:false});
   /* 音質：WebRTC/Opusと同じ48kHz・再生優先（バッファに余裕）で録る。非対応端末は従来どおり */
   const AC=window.AudioContext||window.webkitAudioContext;let ac;try{ac=new AC({sampleRate:48000,latencyHint:"playback"})}catch(e){ac=new AC()}
   try{await ac.resume()}catch(e){}
@@ -1960,12 +1965,12 @@ async function recStart(){
     g.restore();
   };
   draw();
-  const mime=pickMime(),vs=cv.captureStream(30);
+  const mime=pickMime(),vs=cv.captureStream(FPS);
   const ms=new MediaStream([...vs.getVideoTracks(),...dest.stream.getAudioTracks()]);
-  let mr;try{mr=new MediaRecorder(ms,mime?{mimeType:mime,videoBitsPerSecond:4e6,audioBitsPerSecond:192e3}:undefined)}catch(e){try{mr=new MediaRecorder(ms)}catch(e2){ac.close();return toast("録画を開始できません")}}
+  let mr;try{mr=new MediaRecorder(ms,mime?{mimeType:mime,videoBitsPerSecond:32e5,audioBitsPerSecond:192e3}:undefined)}catch(e){try{mr=new MediaRecorder(ms)}catch(e2){ac.close();return toast("録画を開始できません")}}
   const chunks=[];mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
   const t0=Date.now();let paused=false,ps=0,acc=0;
-  const iv=setInterval(draw,33),sv=setInterval(sync,1500),
+  const iv=setInterval(()=>{if(!paused)draw()},1000/FPS),sv=setInterval(sync,1500),
     tv=setInterval(()=>{const b=$("#rcb");if(b){const t=Math.floor(((paused?ps:Date.now())-t0-acc)/1e3);b.textContent="⏹ "+String(t/60|0).padStart(2,"0")+":"+String(t%60).padStart(2,"0")}},500);
   mr.onstop=()=>{
     clearInterval(iv);clearInterval(sv);clearInterval(tv);try{ac.close()}catch(e){}
